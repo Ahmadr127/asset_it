@@ -3,7 +3,7 @@
 @section('title', 'Edit Maintenance')
 
 @section('content')
-<div class="max-w-5xl mx-auto">
+<div class="w-full">
     @include('maintenance._form')
 </div>
 @endsection

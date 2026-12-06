@@ -8,17 +8,24 @@ use App\Models\DeviceType;
 use App\Models\FollowUpAction;
 use App\Models\MaintenanceRecord;
 use App\Models\MaintenanceSchedule;
+use App\Services\Integration\InventoryService;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
+    public function __construct(private readonly InventoryService $inventory) {}
+
     public function index()
     {
         $user = Auth::user();
         $dueDays = (int) AppSetting::get('due_soon_days', 14);
 
-        $totalAssets = Asset::count();
+        // Total aset master (API) di-cache singkat agar dashboard tidak memanggil API terus-menerus.
+        $totalAssets = Cache::remember('dashboard.total_assets', now()->addMinutes(5), function () {
+            return $this->inventory->countForDashboard();
+        });
         $dueSoon = MaintenanceSchedule::whereIn('status', ['Terjadwal', 'Dalam Proses'])
             ->whereDate('scheduled_date', '>=', today())
             ->whereDate('scheduled_date', '<=', today()->addDays($dueDays))
@@ -62,7 +69,7 @@ class DashboardController extends Controller
         $recentRecords = MaintenanceRecord::with(['asset.deviceType', 'technician'])
             ->latest('maintenance_date')->latest('id')->limit(5)->get();
 
-        $upcoming = MaintenanceSchedule::with(['asset.deviceType', 'asset.currentEmployee', 'technician'])
+        $upcoming = MaintenanceSchedule::with(['asset.deviceType', 'technician'])
             ->whereIn('status', ['Terjadwal', 'Dalam Proses'])
             ->whereDate('scheduled_date', '>=', today())
             ->orderBy('scheduled_date')->limit(6)->get();

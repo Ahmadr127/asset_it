@@ -6,6 +6,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Pagination\LengthAwarePaginator as Paginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -28,6 +29,10 @@ class DbUserService
 
     public function isAvailable(): bool
     {
+        if (! (bool) config('services.db_user.enabled', true)) {
+            return false;
+        }
+
         try {
             $this->connection()->getPdo();
 
@@ -125,11 +130,98 @@ class DbUserService
         );
     }
 
+    /**
+     * Cari user untuk proses login berdasarkan username atau email.
+     *
+     * Prioritas diberikan pada username yang sama persis (case-insensitive)
+     * agar akun `admin` tidak tertukar dengan email lain.
+     */
+    public function findForLogin(string $login): ?object
+    {
+        $login = trim($login);
+
+        if ($login === '') {
+            return null;
+        }
+
+        try {
+            $row = $this->connection()->selectOne(
+                'select u.id, u.nama_lengkap, u.nip, u.username, u.email, u.unit_id, u.password,
+                        un.nama_unit, un.kode_unit, un.status_unit
+                   from users u left join units un on un.id = u.unit_id
+                  where lower(u.username) = lower(?) or lower(u.email) = lower(?)
+                  order by (lower(u.username) = lower(?)) desc, u.id asc
+                  limit 1',
+                [$login, $login, $login]
+            );
+        } catch (Throwable $e) {
+            throw new \RuntimeException('Tidak dapat membaca user dari db_user: '.$e->getMessage(), 0, $e);
+        }
+
+        return $row ?: null;
+    }
+
+    /**
+     * Verifikasi password terhadap hash di db_user (sumber kebenaran kredensial).
+     */
+    public function verifyPassword(object $user, string $password): bool
+    {
+        $hash = (string) ($user->password ?? '');
+
+        return $hash !== '' && Hash::check($password, $hash);
+    }
+
+    /**
+     * Ganti password user di db_user.
+     */
+    public function changePassword(int|string $id, string $password): void
+    {
+        if (strlen($password) < 8) {
+            throw ValidationException::withMessages([
+                'password' => 'Password minimal 8 karakter.',
+            ]);
+        }
+
+        try {
+            $this->connection()->table('users')->where('id', $id)->update([
+                'password' => Hash::make($password),
+                'updated_at' => now(),
+            ]);
+        } catch (Throwable $e) {
+            throw new \RuntimeException('Gagal mengubah password di db_user: '.$e->getMessage(), 0, $e);
+        }
+    }
+
+    /**
+     * Daftar user db_user yang belum punya profil akses lokal.
+     *
+     * @return Collection<int, object>
+     */
+    public function unlinkedUsers(): Collection
+    {
+        $linked = \App\Models\User::withTrashed()
+            ->whereNotNull('db_user_id')
+            ->pluck('db_user_id')
+            ->all();
+
+        try {
+            $rows = collect($this->connection()->select(
+                'select u.id, u.nama_lengkap, u.nip, u.username, u.email, un.nama_unit
+                   from users u left join units un on un.id = u.unit_id
+                  order by u.nama_lengkap'
+            ));
+        } catch (Throwable $e) {
+            throw new \RuntimeException('Tidak dapat membaca users dari db_user: '.$e->getMessage(), 0, $e);
+        }
+
+        return $rows->reject(fn ($row) => in_array((int) $row->id, array_map('intval', $linked), true))->values();
+    }
+
     public function find(int|string $id): ?object
     {
         try {
             $row = $this->connection()->selectOne(
-                'select u.id, u.nama_lengkap, u.nip, u.username, u.email, u.unit_id,
+                'select u.id, u.nama_lengkap, u.nip, u.username, u.email, u.unit_id, u.password,
                         un.kode_unit, un.nama_unit, un.status_unit,
                         u.created_at, u.updated_at
                    from users u left join units un on un.id = u.unit_id
@@ -171,6 +263,7 @@ class DbUserService
         }
 
         $this->syncAssetsUsers();
+        $this->forgetCaches();
 
         return (int) $id;
     }
@@ -210,6 +303,7 @@ class DbUserService
         }
 
         $this->syncAssetsUsers();
+        $this->forgetCaches();
     }
 
     public function delete(int|string $id): object
@@ -244,17 +338,34 @@ class DbUserService
         }
 
         $this->syncAssetsUsers();
+        $this->forgetCaches();
 
         return $user;
     }
 
     /**
+     * Hapus cache dropdown setelah data user/unit berubah.
+     */
+    private function forgetCaches(): void
+    {
+        Cache::forget('db_user.units');
+        Cache::forget('db_user.users');
+    }
+
+    /**
      * Segarkan replika user/unit di assets_rs. Kegagalan tidak membatalkan CRUD.
+     *
+     * Dinonaktifkan secara default (`ASSETS_API_SYNC_USERS=false`) agar tidak
+     * melakukan penulisan ke API produksi tanpa persetujuan admin.
      *
      * @return array{ok: bool, message?: string}
      */
     public function syncAssetsUsers(): array
     {
+        if (! config('services.assets_api.sync_users', false)) {
+            return ['ok' => true, 'message' => 'Sinkronisasi ke assets_rs dinonaktifkan (ASSETS_API_SYNC_USERS=false).'];
+        }
+
         try {
             $this->assetsApi->syncUsers();
 

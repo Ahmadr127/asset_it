@@ -40,8 +40,8 @@
         <div class="row"><span class="label">Jenis</span><span class="value">{{ $maintenance->device_type_snapshot }}</span></div>
         <div class="row"><span class="label">Merek / Model</span><span class="value">{{ $maintenance->brand_model_snapshot ?: '—' }}</span></div>
         <div class="row"><span class="label">Hostname</span><span class="value">{{ $maintenance->hostname_snapshot ?: '—' }}</span></div>
-        <div class="row"><span class="label">Pengguna</span><span class="value">{{ $maintenance->employee_name_snapshot ?: '—' }}</span></div>
-        <div class="row"><span class="label">NIK</span><span class="value">{{ $maintenance->employee_nik_snapshot ?: '—' }}</span></div>
+        <div class="row"><span class="label">Pengguna</span><span class="value">{{ $maintenance->pic_name_snapshot ?: '—' }}</span></div>
+        <div class="row"><span class="label">NIK</span><span class="value">{{ $maintenance->pic_nip_snapshot ?: '—' }}</span></div>
         <div class="row"><span class="label">Unit Kerja</span><span class="value">{{ $maintenance->organization_unit_snapshot ?: '—' }}</span></div>
         <div class="row"><span class="label">Lokasi</span><span class="value">{{ $maintenance->location_snapshot ?: '—' }}</span></div>
         <div class="row"><span class="label">Teknisi</span><span class="value">{{ $maintenance->technician?->name ?: '—' }}</span></div>
@@ -114,7 +114,7 @@
         </div>
         <div>
             <div>Pengguna / PIC Unit</div>
-            <div class="line">{{ $maintenance->employee_name_snapshot ?: '..............................' }}</div>
+            <div class="line">{{ $maintenance->pic_name_snapshot ?: '..............................' }}</div>
         </div>
         <div>
             <div>Manager IT</div>

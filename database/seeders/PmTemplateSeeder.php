@@ -9,14 +9,45 @@ use App\Models\HardwareThreshold;
 use App\Models\MaintenanceChecklistDefinition;
 use Illuminate\Database\Seeder;
 
+/**
+ * Template field, checklist, dan threshold awal.
+ *
+ * Bagian PC/Laptop mengikuti pm-it lama (`src/views/maintenance/form.ejs`,
+ * `TaskDefinitionSeeder`, `HardwareThresholdSeeder`):
+ *  - CPU: suhu, kondisi beban, alat ukur, sensor tidak terbaca.
+ *  - Storage: multi-baris SSD/HDD dengan SMART + health + suhu.
+ *  - Baterai: hanya untuk perangkat ber-baterai (laptop).
+ *  - Checklist memakai kode & nama yang sama dengan `task_definitions` lama
+ *    (`FAN_CLEAN`, `CHARGER` hanya laptop, dst.).
+ *
+ * Seeder ini idempoten. Field/checklist/threshold lama yang sudah digantikan
+ * dihapus lewat daftar eksplisit (`obsolete*`) agar tidak ada duplikat, tetapi
+ * penambahan buatan admin tidak ikut terhapus.
+ */
 class PmTemplateSeeder extends Seeder
 {
+    /** Field lama yang digantikan pada template PC/Laptop. */
+    private const OBSOLETE_FIELDS = [
+        'cpu' => ['cpu_load_percent', 'measurement_tool', 'cpu_notes'],
+        'storage' => ['temperature_c', 'health_percent', 'used_percent', 'measurement_tool'],
+        'battery' => ['full_capacity_mwh'],
+    ];
+
+    /** Checklist lama (kode huruf kecil) yang digantikan kode legacy. */
+    private const OBSOLETE_PC_CHECKLISTS = [
+        'bersihkan_interior', 'cek_fan', 'thermal_paste', 'cek_kabel',
+        'keyboard_mouse', 'update_os', 'antivirus', 'backup',
+    ];
+
+    /** Threshold lama yang digantikan (kode lama `storage_temp_c`). */
+    private const OBSOLETE_THRESHOLDS = ['storage_temp_c'];
+
     public function run(): void
     {
         $types = [
             ['code' => 'desktop-pc', 'name' => 'Desktop PC', 'category' => 'pc', 'icon' => 'bi-pc-display', 'has_battery' => false, 'maintenance_interval_days' => 90, 'interval_type' => 'Triwulanan', 'sort_order' => 1],
             ['code' => 'laptop', 'name' => 'Laptop', 'category' => 'pc', 'icon' => 'bi-laptop', 'has_battery' => true, 'maintenance_interval_days' => 90, 'interval_type' => 'Triwulanan', 'sort_order' => 2],
-            ['code' => 'workstation', 'name' => 'Workstation', 'category' => 'pc', 'icon' => 'bi-pc-display-horizontal', 'has_battery' => false, 'maintenance_interval_days' => 90, 'interval_type' => 'Triwulanan', 'sort_order' => 3],
+            ['code' => 'workstation', 'name' => 'Workstation', 'category' => 'pc', 'icon' => 'bi-pc-display-horizontal', 'has_battery' => false, 'maintenance_interval_days' => 60, 'interval_type' => 'Bulanan', 'sort_order' => 3],
             ['code' => 'printer', 'name' => 'Printer', 'category' => 'printer', 'icon' => 'bi-printer', 'has_battery' => false, 'maintenance_interval_days' => 90, 'interval_type' => 'Triwulanan', 'sort_order' => 4],
             ['code' => 'ups', 'name' => 'UPS', 'category' => 'ups', 'icon' => 'bi-battery-charging', 'has_battery' => true, 'maintenance_interval_days' => 180, 'interval_type' => 'Semesteran', 'sort_order' => 5],
             ['code' => 'scanner', 'name' => 'Scanner', 'category' => 'scanner', 'icon' => 'bi-file-earmark-image', 'has_battery' => false, 'maintenance_interval_days' => 180, 'interval_type' => 'Semesteran', 'sort_order' => 6],
@@ -49,6 +80,10 @@ class PmTemplateSeeder extends Seeder
                 ['group_id' => $group->id, 'code' => $field['code']],
                 $field + ['sort_order' => ($index + 1) * 10, 'is_active' => true]
             );
+        }
+
+        foreach (self::OBSOLETE_FIELDS[$group->code] ?? [] as $code) {
+            $group->fields()->where('code', $code)->delete();
         }
 
         return $group;
@@ -109,32 +144,43 @@ class PmTemplateSeeder extends Seeder
 
     private function maintenanceTemplates(): void
     {
-        // PC / Laptop / Workstation
+        $this->pcMaintenanceTemplates();
+        $this->printerMaintenanceTemplates();
+        $this->upsMaintenanceTemplates();
+        $this->scannerMaintenanceTemplates();
+    }
+
+    /**
+     * PC / Laptop / Workstation — paritas `maintenance/form.ejs` pm-it lama.
+     */
+    private function pcMaintenanceTemplates(): void
+    {
         $this->group([
             'scope' => 'maintenance', 'category' => 'pc', 'code' => 'cpu',
             'name' => 'Pemeriksaan CPU', 'icon' => 'bi-cpu', 'max_rows' => 1, 'sort_order' => 10,
         ], [
-            ['code' => 'cpu_temp_c', 'label' => 'Suhu CPU', 'input_type' => 'temperature', 'unit' => '°C', 'min' => 0, 'max' => 150, 'is_evaluable' => true, 'threshold_code' => 'cpu_temp_c', 'evaluation_parameter' => 'cpu_temp_c'],
-            ['code' => 'cpu_load_percent', 'label' => 'Beban CPU', 'input_type' => 'percent', 'unit' => '%', 'min' => 0, 'max' => 100, 'is_evaluable' => true, 'threshold_code' => 'cpu_load_percent', 'evaluation_parameter' => 'cpu_load_percent'],
-            ['code' => 'measurement_tool', 'label' => 'Alat Ukur', 'input_type' => 'text', 'help_text' => 'Contoh: HWMonitor, Core Temp'],
-            ['code' => 'cpu_notes', 'label' => 'Catatan CPU', 'input_type' => 'textarea'],
+            ['code' => 'cpu_temp_c', 'label' => 'Suhu CPU', 'input_type' => 'temperature', 'unit' => '°C', 'min' => -10, 'max' => 130, 'is_evaluable' => true, 'threshold_code' => 'cpu_temp_c', 'evaluation_parameter' => 'cpu_temp_c', 'help_text' => 'Isi hasil pengukuran; kosongkan bila sensor tidak terbaca.'],
+            ['code' => 'cpu_load_condition', 'label' => 'Kondisi Beban', 'input_type' => 'select', 'options' => ['Idle', 'Normal', 'Beban Tinggi', 'Tidak Diketahui']],
+            ['code' => 'cpu_reading_tool', 'label' => 'Alat Ukur', 'input_type' => 'text', 'help_text' => 'Contoh: HWMonitor, Core Temp'],
+            ['code' => 'cpu_unavailable', 'label' => 'Sensor Tidak Dapat Dibaca', 'input_type' => 'boolean', 'help_text' => 'Nilai suhu disimpan kosong, bukan 0.'],
         ]);
 
         $this->group([
             'scope' => 'maintenance', 'category' => 'pc', 'code' => 'storage',
-            'name' => 'Media Penyimpanan', 'icon' => 'bi-device-hdd', 'is_repeatable' => true,
+            'name' => 'Media Penyimpanan (SSD / HDD)', 'icon' => 'bi-device-hdd', 'is_repeatable' => true,
             'min_rows' => 0, 'max_rows' => 4, 'sort_order' => 20,
         ], [
-            ['code' => 'storage_type', 'label' => 'Tipe', 'input_type' => 'select', 'options' => ['SSD', 'HDD', 'NVMe']],
-            ['code' => 'interface', 'label' => 'Antarmuka', 'input_type' => 'select', 'options' => ['SATA', 'NVMe', 'M.2 SATA', 'IDE', 'USB']],
+            ['code' => 'storage_type', 'label' => 'Tipe', 'input_type' => 'select', 'options' => ['SSD', 'HDD']],
+            ['code' => 'interface', 'label' => 'Antarmuka', 'input_type' => 'select', 'options' => ['SATA', 'NVMe', 'SAS', 'USB', 'Lainnya']],
             ['code' => 'brand', 'label' => 'Merek', 'input_type' => 'text'],
             ['code' => 'model', 'label' => 'Model', 'input_type' => 'text'],
-            ['code' => 'capacity_gb', 'label' => 'Kapasitas', 'input_type' => 'number', 'unit' => 'GB', 'min' => 0],
-            ['code' => 'temperature_c', 'label' => 'Suhu', 'input_type' => 'temperature', 'unit' => '°C', 'min' => 0, 'max' => 120, 'is_evaluable' => true, 'threshold_code' => 'storage_temp_c', 'evaluation_parameter' => 'storage_temp_c'],
-            ['code' => 'health_percent', 'label' => 'Health', 'input_type' => 'percent', 'unit' => '%', 'min' => 0, 'max' => 100, 'is_evaluable' => true, 'threshold_code' => 'storage_health_percent', 'evaluation_parameter' => 'storage_health_percent'],
-            ['code' => 'used_percent', 'label' => 'Terpakai', 'input_type' => 'percent', 'unit' => '%', 'min' => 0, 'max' => 100, 'is_evaluable' => true, 'threshold_code' => 'storage_used_percent', 'evaluation_parameter' => 'storage_used_percent'],
-            ['code' => 'smart_status', 'label' => 'Status SMART', 'input_type' => 'select', 'options' => ['Baik', 'Perhatian', 'Kritis', 'Tidak Tersedia']],
-            ['code' => 'measurement_tool', 'label' => 'Alat Ukur', 'input_type' => 'text'],
+            ['code' => 'serial_number', 'label' => 'Serial Number', 'input_type' => 'text'],
+            ['code' => 'capacity_gb', 'label' => 'Kapasitas', 'input_type' => 'number', 'unit' => 'GB', 'min' => 1, 'max' => 1000000],
+            ['code' => 'storage_temperature_c', 'label' => 'Suhu', 'input_type' => 'temperature', 'unit' => '°C', 'min' => -10, 'max' => 130, 'is_evaluable' => true, 'threshold_code' => 'storage_temperature_c', 'evaluation_parameter' => 'storage_temperature_c'],
+            ['code' => 'storage_health_percent', 'label' => 'Health', 'input_type' => 'percent', 'unit' => '%', 'min' => 0, 'max' => 100, 'is_evaluable' => true, 'threshold_code' => 'storage_health_percent', 'evaluation_parameter' => 'storage_health_percent'],
+            ['code' => 'storage_used_percent', 'label' => 'Ruang Terpakai', 'input_type' => 'percent', 'unit' => '%', 'min' => 0, 'max' => 100, 'is_evaluable' => true, 'threshold_code' => 'storage_used_percent', 'evaluation_parameter' => 'storage_used_percent'],
+            ['code' => 'smart_status', 'label' => 'Status SMART', 'input_type' => 'select', 'options' => ['Baik', 'Peringatan', 'Kritis', 'Tidak Tersedia']],
+            ['code' => 'storage_reading_tool', 'label' => 'Alat Ukur', 'input_type' => 'text', 'help_text' => 'Contoh: CrystalDiskInfo'],
         ]);
 
         $this->group([
@@ -142,14 +188,17 @@ class PmTemplateSeeder extends Seeder
             'name' => 'Baterai Laptop', 'icon' => 'bi-battery-half', 'max_rows' => 1, 'sort_order' => 30,
             'condition' => ['asset_field' => 'has_battery', 'equals' => true],
         ], [
-            ['code' => 'battery_health_percent', 'label' => 'Battery Health', 'input_type' => 'percent', 'unit' => '%', 'min' => 0, 'max' => 100, 'is_evaluable' => true, 'threshold_code' => 'battery_health_percent', 'evaluation_parameter' => 'battery_health_percent'],
-            ['code' => 'design_capacity_mwh', 'label' => 'Design Capacity', 'input_type' => 'number', 'unit' => 'mWh', 'min' => 0],
-            ['code' => 'full_capacity_mwh', 'label' => 'Full Charge Capacity', 'input_type' => 'number', 'unit' => 'mWh', 'min' => 0],
+            ['code' => 'battery_health_percent', 'label' => 'Battery Health', 'input_type' => 'percent', 'unit' => '%', 'min' => 0, 'max' => 150, 'is_evaluable' => true, 'threshold_code' => 'battery_health_percent', 'evaluation_parameter' => 'battery_health_percent'],
+            ['code' => 'design_capacity_mwh', 'label' => 'Design Capacity', 'input_type' => 'number', 'unit' => 'mWh', 'min' => 1],
+            ['code' => 'full_charge_capacity_mwh', 'label' => 'Full Charge Capacity', 'input_type' => 'number', 'unit' => 'mWh', 'min' => 0],
             ['code' => 'cycle_count', 'label' => 'Cycle Count', 'input_type' => 'number', 'min' => 0],
-            ['code' => 'battery_status', 'label' => 'Status Baterai', 'input_type' => 'select', 'options' => ['Baik', 'Perhatian', 'Kritis', 'Perlu Penggantian']],
+            ['code' => 'battery_status', 'label' => 'Status Baterai', 'input_type' => 'select', 'options' => ['Baik', 'Menurun', 'Perlu Penggantian', 'Tidak Terdeteksi', 'Tidak Dapat Dibaca']],
+            ['code' => 'battery_notes', 'label' => 'Catatan Baterai', 'input_type' => 'textarea'],
         ]);
+    }
 
-        // Printer
+    private function printerMaintenanceTemplates(): void
+    {
         $this->group([
             'scope' => 'maintenance', 'category' => 'printer', 'code' => 'printer',
             'name' => 'Pemeriksaan Printer', 'icon' => 'bi-printer', 'max_rows' => 1, 'sort_order' => 10,
@@ -172,8 +221,10 @@ class PmTemplateSeeder extends Seeder
             ['code' => 'replaced_at', 'label' => 'Tanggal Ganti Terakhir', 'input_type' => 'date'],
             ['code' => 'notes', 'label' => 'Catatan', 'input_type' => 'text'],
         ]);
+    }
 
-        // UPS
+    private function upsMaintenanceTemplates(): void
+    {
         $this->group([
             'scope' => 'maintenance', 'category' => 'ups', 'code' => 'ups',
             'name' => 'Pemeriksaan UPS', 'icon' => 'bi-battery-charging', 'max_rows' => 1, 'sort_order' => 10,
@@ -186,8 +237,10 @@ class PmTemplateSeeder extends Seeder
             ['code' => 'battery_age_months', 'label' => 'Umur Baterai', 'input_type' => 'number', 'unit' => 'bulan', 'min' => 0],
             ['code' => 'test_battery', 'label' => 'Hasil Test Baterai', 'input_type' => 'select', 'options' => ['Baik', 'Perhatian', 'Kritis', 'Gagal']],
         ]);
+    }
 
-        // Scanner
+    private function scannerMaintenanceTemplates(): void
+    {
         $this->group([
             'scope' => 'maintenance', 'category' => 'scanner', 'code' => 'scanner',
             'name' => 'Pemeriksaan Scanner', 'icon' => 'bi-file-earmark-image', 'max_rows' => 1, 'sort_order' => 10,
@@ -200,19 +253,46 @@ class PmTemplateSeeder extends Seeder
         ]);
     }
 
+    /**
+     * Checklist perawatan fisik — kode & nama mengikuti `task_definitions` pm-it.
+     * `SEMUA`/`DESKTOP` direpresentasikan lewat kategori `pc`, sedangkan
+     * `LAPTOP` memakai `device_type_id` laptop.
+     */
     private function checklists(): void
     {
-        $items = [
-            'pc' => [
-                ['bersihkan_interior', 'Bersihkan debu bagian dalam casing'],
-                ['cek_fan', 'Periksa dan bersihkan fan / heatsink'],
-                ['thermal_paste', 'Periksa kondisi thermal paste'],
-                ['cek_kabel', 'Periksa kabel power dan data'],
-                ['keyboard_mouse', 'Bersihkan keyboard dan mouse'],
-                ['update_os', 'Periksa update sistem operasi'],
-                ['antivirus', 'Periksa status antivirus'],
-                ['backup', 'Pastikan backup data berjalan'],
-            ],
+        $laptop = DeviceType::where('code', 'laptop')->first();
+
+        $common = [
+            ['FAN_CLEAN', 'Cleaning fan'],
+            ['HEATSINK_CLEAN', 'Cleaning heatsink'],
+            ['THERMAL_PASTE', 'Penggantian thermal paste'],
+            ['DUST_INTERNAL', 'Pembersihan debu internal'],
+            ['KEYBOARD_CASING', 'Pembersihan keyboard dan casing'],
+            ['CABLE_CHECK', 'Pemeriksaan kabel power dan data'],
+            ['USB_PORT', 'Pemeriksaan port USB'],
+            ['AIRFLOW', 'Pemeriksaan kipas dan airflow'],
+            ['PHYSICAL', 'Pemeriksaan kondisi fisik'],
+            ['PERIPHERAL', 'Pemeriksaan fungsi printer/peripheral (jika relevan)'],
+        ];
+
+        foreach ($common as $index => [$code, $name]) {
+            MaintenanceChecklistDefinition::updateOrCreate(
+                ['category' => 'pc', 'code' => $code],
+                ['name' => $name, 'device_type_id' => null, 'sort_order' => ($index + 1) * 10, 'is_active' => true]
+            );
+        }
+
+        MaintenanceChecklistDefinition::updateOrCreate(
+            ['device_type_id' => $laptop?->id, 'code' => 'CHARGER'],
+            ['category' => null, 'name' => 'Pemeriksaan adaptor dan charger laptop', 'sort_order' => 110, 'is_active' => true]
+        );
+
+        MaintenanceChecklistDefinition::where('category', 'pc')
+            ->whereIn('code', self::OBSOLETE_PC_CHECKLISTS)
+            ->delete();
+
+        // Template non-PC tetap dipertahankan seperti sebelumnya.
+        $others = [
             'printer' => [
                 ['bersihkan_head', 'Bersihkan print head / roller'],
                 ['paper_path', 'Periksa jalur kertas dan paper jam'],
@@ -239,41 +319,71 @@ class PmTemplateSeeder extends Seeder
             ],
         ];
 
-        foreach ($items as $category => $list) {
-            foreach ($list as $index => $item) {
+        foreach ($others as $category => $list) {
+            foreach ($list as $index => [$code, $name]) {
                 MaintenanceChecklistDefinition::updateOrCreate(
-                    ['category' => $category, 'code' => $item[0]],
-                    ['name' => $item[1], 'sort_order' => ($index + 1) * 10, 'is_active' => true]
+                    ['category' => $category, 'code' => $code],
+                    ['name' => $name, 'device_type_id' => null, 'sort_order' => ($index + 1) * 10, 'is_active' => true]
                 );
             }
         }
     }
 
+    /**
+     * Threshold awal — nilai contoh dari `HardwareThresholdSeeder` pm-it lama.
+     * Wajib ditinjau admin sesuai datasheet produsen.
+     */
     private function thresholds(): void
     {
+        $laptop = DeviceType::where('code', 'laptop')->first();
+
         $thresholds = [
-            // PC
-            ['threshold_code' => 'cpu_temp_c', 'category' => 'pc', 'warning_value' => 75, 'critical_value' => 90, 'direction' => 'ABOVE', 'reference' => 'Suhu CPU normal < 75°C'],
-            ['threshold_code' => 'cpu_load_percent', 'category' => 'pc', 'warning_value' => 80, 'critical_value' => 95, 'direction' => 'ABOVE', 'reference' => 'Beban CPU tinggi'],
-            ['threshold_code' => 'storage_temp_c', 'category' => 'pc', 'warning_value' => 55, 'critical_value' => 65, 'direction' => 'ABOVE', 'reference' => 'Suhu storage normal < 55°C'],
-            ['threshold_code' => 'storage_health_percent', 'category' => 'pc', 'warning_value' => 60, 'critical_value' => 30, 'direction' => 'BELOW', 'reference' => 'Health storage menurun'],
-            ['threshold_code' => 'storage_used_percent', 'category' => 'pc', 'warning_value' => 85, 'critical_value' => 95, 'direction' => 'ABOVE', 'reference' => 'Kapasitas hampir penuh'],
-            ['threshold_code' => 'battery_health_percent', 'category' => 'pc', 'warning_value' => 70, 'critical_value' => 50, 'direction' => 'BELOW', 'reference' => 'Kesehatan baterai menurun'],
+            // PC — umum
+            ['threshold_code' => 'cpu_temp_c', 'category' => 'pc', 'device_type_id' => null, 'warning_value' => 85, 'critical_value' => 95, 'direction' => 'ABOVE', 'reference' => 'Umum; sesuaikan Tjmax prosesor'],
+            ['threshold_code' => 'cpu_load_percent', 'category' => 'pc', 'device_type_id' => null, 'warning_value' => 80, 'critical_value' => 95, 'direction' => 'ABOVE', 'reference' => 'Beban CPU tinggi'],
+            ['threshold_code' => 'storage_used_percent', 'category' => 'pc', 'device_type_id' => null, 'warning_value' => 85, 'critical_value' => 95, 'direction' => 'ABOVE', 'reference' => 'Kapasitas hampir penuh'],
+            // PC — storage dipisah per tipe media seperti sistem lama
+            // (`SSD_TEMP`/`HDD_TEMP`, `SSD_HEALTH`/`HDD_HEALTH`).
+            ['threshold_code' => 'storage_temperature_c', 'category' => 'pc', 'device_type_id' => null, 'storage_type' => 'SSD', 'warning_value' => 60, 'critical_value' => 70, 'direction' => 'ABOVE', 'reference' => 'SSD SATA umumnya 0–70°C'],
+            ['threshold_code' => 'storage_temperature_c', 'category' => 'pc', 'device_type_id' => null, 'storage_type' => 'HDD', 'warning_value' => 50, 'critical_value' => 55, 'direction' => 'ABOVE', 'reference' => 'HDD umumnya 0/5–60°C'],
+            ['threshold_code' => 'storage_health_percent', 'category' => 'pc', 'device_type_id' => null, 'storage_type' => 'SSD', 'warning_value' => 90, 'critical_value' => 70, 'direction' => 'BELOW', 'reference' => '>90 baik; 70–90 pantau; <70 evaluasi penggantian'],
+            ['threshold_code' => 'storage_health_percent', 'category' => 'pc', 'device_type_id' => null, 'storage_type' => 'HDD', 'warning_value' => 90, 'critical_value' => 70, 'direction' => 'BELOW', 'reference' => '>90 baik; 70–90 pantau; <70 evaluasi penggantian'],
+            ['threshold_code' => 'battery_health_percent', 'category' => 'pc', 'device_type_id' => null, 'storage_type' => null, 'warning_value' => 80, 'critical_value' => 60, 'direction' => 'BELOW', 'reference' => 'Full charge ÷ design capacity'],
             // Printer
-            ['threshold_code' => 'toner_level_percent', 'category' => 'printer', 'warning_value' => 20, 'critical_value' => 10, 'direction' => 'BELOW', 'reference' => 'Toner hampir habis'],
-            ['threshold_code' => 'drum_life_percent', 'category' => 'printer', 'warning_value' => 20, 'critical_value' => 10, 'direction' => 'BELOW', 'reference' => 'Umur drum hampir habis'],
+            ['threshold_code' => 'toner_level_percent', 'category' => 'printer', 'device_type_id' => null, 'warning_value' => 20, 'critical_value' => 10, 'direction' => 'BELOW', 'reference' => 'Toner hampir habis'],
+            ['threshold_code' => 'drum_life_percent', 'category' => 'printer', 'device_type_id' => null, 'warning_value' => 20, 'critical_value' => 10, 'direction' => 'BELOW', 'reference' => 'Umur drum hampir habis'],
             // UPS
-            ['threshold_code' => 'ups_load_percent', 'category' => 'ups', 'warning_value' => 80, 'critical_value' => 95, 'direction' => 'ABOVE', 'reference' => 'Beban UPS terlalu tinggi'],
-            ['threshold_code' => 'ups_battery_capacity_percent', 'category' => 'ups', 'warning_value' => 60, 'critical_value' => 40, 'direction' => 'BELOW', 'reference' => 'Kapasitas baterai UPS menurun'],
+            ['threshold_code' => 'ups_load_percent', 'category' => 'ups', 'device_type_id' => null, 'warning_value' => 80, 'critical_value' => 95, 'direction' => 'ABOVE', 'reference' => 'Beban UPS terlalu tinggi'],
+            ['threshold_code' => 'ups_battery_capacity_percent', 'category' => 'ups', 'device_type_id' => null, 'warning_value' => 60, 'critical_value' => 40, 'direction' => 'BELOW', 'reference' => 'Kapasitas baterai UPS menurun'],
             // Scanner
-            ['threshold_code' => 'roller_life_percent', 'category' => 'scanner', 'warning_value' => 20, 'critical_value' => 10, 'direction' => 'BELOW', 'reference' => 'Umur roller hampir habis'],
+            ['threshold_code' => 'roller_life_percent', 'category' => 'scanner', 'device_type_id' => null, 'warning_value' => 20, 'critical_value' => 10, 'direction' => 'BELOW', 'reference' => 'Umur roller hampir habis'],
         ];
 
+        // Laptop berjalan lebih panas — aturan lebih spesifik menang.
+        if ($laptop) {
+            $thresholds[] = [
+                'threshold_code' => 'cpu_temp_c', 'category' => null, 'device_type_id' => $laptop->id,
+                'warning_value' => 90, 'critical_value' => 98, 'direction' => 'ABOVE',
+                'reference' => 'Laptop umumnya berjalan lebih panas; cek spesifikasi produsen',
+            ];
+        }
+
         foreach ($thresholds as $threshold) {
+            $threshold += ['storage_type' => null];
+
             HardwareThreshold::updateOrCreate(
-                ['threshold_code' => $threshold['threshold_code'], 'category' => $threshold['category'], 'device_type_id' => null],
+                [
+                    'threshold_code' => $threshold['threshold_code'],
+                    'category' => $threshold['category'],
+                    'device_type_id' => $threshold['device_type_id'],
+                    'storage_type' => $threshold['storage_type'],
+                ],
                 $threshold + ['is_active' => true]
             );
         }
+
+        HardwareThreshold::where('category', 'pc')
+            ->whereIn('threshold_code', self::OBSOLETE_THRESHOLDS)
+            ->delete();
     }
 }

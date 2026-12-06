@@ -54,7 +54,7 @@
                     <td class="px-4 py-2.5 text-xs">{{ $record->maintenance_date->format('d/m/Y') }}</td>
                     <td class="px-4 py-2.5">
                         <div class="font-semibold">{{ $record->asset_code_snapshot }}</div>
-                        <div class="text-[11px] text-gray-400">{{ $record->employee_name_snapshot ?: '—' }}</div>
+                        <div class="text-[11px] text-gray-400">{{ $record->pic_name_snapshot ?: '—' }}</div>
                     </td>
                     <td class="px-4 py-2.5 text-xs">{{ $record->device_type_snapshot ?: $record->asset?->deviceType?->name }}</td>
                     <td class="px-4 py-2.5 text-xs">{{ $record->technician?->name ?: '—' }}</td>

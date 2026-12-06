@@ -11,7 +11,7 @@ class HardwareThreshold extends Model
     use HasFactory;
 
     protected $fillable = [
-        'threshold_code', 'device_type_id', 'category', 'interface', 'brand',
+        'threshold_code', 'device_type_id', 'category', 'interface', 'storage_type', 'brand',
         'model_pattern', 'warning_value', 'critical_value', 'direction',
         'reference', 'notes', 'is_active',
     ];

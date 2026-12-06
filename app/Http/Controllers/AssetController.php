@@ -2,92 +2,181 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\Asset;
-use App\Models\AssetMovement;
 use App\Models\DeviceType;
-use App\Models\Employee;
 use App\Models\Location;
-use App\Models\NumberSequence;
 use App\Models\OrganizationUnit;
+use App\Services\Integration\AssetsApiException;
+use App\Services\Integration\DbUserService;
+use App\Services\Integration\InventoryService;
 use App\Services\Maintenance\DynamicFieldService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
 class AssetController extends Controller
 {
-    public const STATUSES = ['Aktif', 'Tidak Aktif', 'Dipinjamkan', 'Dalam Perbaikan', 'Dihapuskan'];
     public const CONDITIONS = ['Baik', 'Perhatian', 'Rusak Ringan', 'Rusak Berat'];
+
     public const WARRANTY_STATUSES = ['Aktif', 'Habis', 'Tidak Diketahui'];
 
-    public function __construct(private readonly DynamicFieldService $fields) {}
+    public function __construct(
+        private readonly DynamicFieldService $fields,
+        private readonly InventoryService $inventory,
+        private readonly DbUserService $dbUsers,
+    ) {}
 
     public function index(Request $request)
     {
-        $search = $request->string('search')->toString();
+        // Nama parameter mengikuti pm-it lama (`q`, `location_id`), dengan alias
+        // `search`/`api_location_id` agar tautan versi sebelumnya tetap bekerja.
+        $search = trim((string) ($request->input('q') ?? $request->input('search', '')));
 
-        $assets = Asset::with(['deviceType', 'currentEmployee', 'currentLocation', 'currentOrganizationUnit'])
-            ->when($search, fn ($q) => $q->where(function ($query) use ($search) {
-                $query->where('asset_code', 'like', "%{$search}%")
-                    ->orWhere('hostname', 'like', "%{$search}%")
-                    ->orWhere('serial_number', 'like', "%{$search}%")
-                    ->orWhere('brand', 'like', "%{$search}%")
-                    ->orWhere('model', 'like', "%{$search}%");
-            }))
-            ->when($request->filled('device_type_id'), fn ($q) => $q->where('device_type_id', $request->input('device_type_id')))
-            ->when($request->filled('asset_status'), fn ($q) => $q->where('asset_status', $request->input('asset_status')))
-            ->when($request->filled('health'), fn ($q) => $q->where('current_health_status', $request->input('health')))
-            ->when($request->filled('location_id'), fn ($q) => $q->where('location_id', $request->input('location_id')))
-            ->when($request->filled('organization_unit_id'), fn ($q) => $q->where('current_organization_unit_id', $request->input('organization_unit_id')))
-            ->when($request->boolean('due'), fn ($q) => $q->whereNotNull('next_maintenance_date')->whereDate('next_maintenance_date', '<=', now()->addDays((int) \App\Models\AppSetting::get('due_soon_days', 14))))
-            ->orderBy('asset_code')
-            ->paginate((int) $request->input('per_page', 10))
-            ->withQueryString();
+        $result = $this->inventory->list([
+            'search' => $search,
+            'asset_type_id' => $request->input('asset_type_id'),
+            'status_id' => $request->input('status_id'),
+            'condition_id' => $request->input('condition_id'),
+            'api_location_id' => $request->input('location_id') ?? $request->input('api_location_id'),
+            'pic_user_id' => $request->input('pic_user_id'),
+            'unit_id' => $request->input('unit_id'),
+            'pic_status' => $request->input('pic_status'),
+            'date_from' => $request->input('date_from'),
+            'date_to' => $request->input('date_to'),
+            'per_page' => (int) $request->input('per_page', 25),
+            'page' => (int) $request->input('page', 1),
+        ]);
 
         return view('assets.index', [
-            'assets' => $assets,
-            'types' => DeviceType::where('is_active', true)->orderBy('sort_order')->get(),
-            'locations' => Location::where('is_active', true)->orderBy('name')->get(),
-            'units' => OrganizationUnit::where('is_active', true)->orderBy('name')->get(),
+            'assets' => $result['assets'],
+            'source' => $result['source'],
+            'apiError' => $result['error'],
+            'total' => $result['total'],
             'search' => $search,
-            'statuses' => self::STATUSES,
+            'types' => DeviceType::where('is_active', true)->orderBy('sort_order')->get(),
+            'options' => $this->inventory->options(),
         ]);
     }
 
     public function create(Request $request)
     {
         $asset = new Asset([
-            'device_type_id' => $request->integer('device_type_id') ?: DeviceType::where('is_active', true)->value('id'),
-            'asset_status' => 'Aktif',
+            'device_type_id' => $request->integer('device_type_id') ?: null,
             'warranty_status' => 'Tidak Diketahui',
             'has_battery' => false,
         ]);
 
-        return view('assets.create', $this->formData($asset, request()));
+        return view('assets.create', $this->formData($asset, $request));
+    }
+
+    /**
+     * Ekspor master aset (CSV) mengikuti filter yang aktif, paritas pm-it lama.
+     */
+    public function export(Request $request)
+    {
+        $filters = [
+            'search' => trim((string) ($request->input('q') ?? $request->input('search', ''))),
+            'asset_type_id' => $request->input('asset_type_id'),
+            'status_id' => $request->input('status_id'),
+            'condition_id' => $request->input('condition_id'),
+            'api_location_id' => $request->input('location_id') ?? $request->input('api_location_id'),
+            'pic_user_id' => $request->input('pic_user_id'),
+            'unit_id' => $request->input('unit_id'),
+            'pic_status' => $request->input('pic_status'),
+            'date_from' => $request->input('date_from'),
+            'date_to' => $request->input('date_to'),
+        ];
+
+        $rows = $this->inventory->exportRows($filters);
+
+        // Catat jejak audit seperti pm-it lama (event EXPORT).
+        ActivityLog::create([
+            'log_name' => 'fixed_asset',
+            'event' => 'export',
+            'description' => 'Ekspor '.$rows->count().' aset dari assets_rs',
+            'causer_type' => $request->user() ? get_class($request->user()) : null,
+            'causer_id' => $request->user()?->getKey(),
+            'properties' => ['filters' => array_filter($filters, fn ($v) => $v !== null && $v !== ''), 'count' => $rows->count()],
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
+        $columns = [
+            'Kode' => 'asset_code',
+            'Nama Aset' => 'asset_name',
+            'Tipe' => 'asset_type',
+            'Lokasi' => 'location_label',
+            'Status' => 'asset_status',
+            'Kondisi' => 'condition_label',
+            'PIC' => 'pic_name',
+            'Unit PIC' => 'unit_name',
+            'Nilai Awal' => 'nilai_awal',
+            'Efektif Mulai' => 'efektif_mulai',
+            'Taksiran Umur (thn)' => 'taksiran_umur',
+            'Serial Number' => 'serial_number',
+            'Merek' => 'brand',
+            'Vendor' => 'vendor',
+        ];
+
+        $filename = 'master-aset-'.now()->format('Ymd').'.csv';
+        $escape = fn ($value) => (string) $value;
+
+        return response()->streamDownload(function () use ($rows, $columns, $escape) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF"); // BOM agar Excel membaca UTF-8
+            fputcsv($out, array_keys($columns));
+
+            foreach ($rows as $row) {
+                $line = [];
+                foreach ($columns as $key) {
+                    $value = $row->{$key} ?? null;
+                    $line[] = $escape($value);
+                }
+                fputcsv($out, $line);
+            }
+
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=utf-8']);
     }
 
     public function store(Request $request)
     {
         $data = $this->validated($request);
-        $type = DeviceType::findOrFail($data['device_type_id']);
-        $data['asset_code'] = ($data['asset_code'] ?? null) ?: $this->generateCode($type);
-        $data['hostname'] = ($data['hostname'] ?? null) ?: $data['asset_code'];
-        $data['has_battery'] = $request->boolean('has_battery', (bool) $type->has_battery);
         $data['photo_path'] = $this->storePhoto($request);
-        $data['created_by'] = $request->user()->id;
-        $data['updated_by'] = $request->user()->id;
 
-        $asset = Asset::create($data);
-        $this->fields->saveAssetValues($asset, $request->input('values', []));
-        $this->syncCurrentOwner($asset, $request);
+        try {
+            $asset = $this->inventory->create($data, $request->user());
+        } catch (AssetsApiException $e) {
+            return back()->withInput()->with('error', $this->apiErrorMessage($e));
+        }
 
-        return redirect()->route('assets.show', $asset)->with('success', 'Aset berhasil ditambahkan.');
+        return redirect()->route('assets.show', $asset)
+            ->with('success', 'Aset berhasil ditambahkan ke master dan profil PM dibuat.');
+    }
+
+    /**
+     * Buka aset master API yang belum punya profil PM lokal.
+     */
+    public function showExternal(int $external)
+    {
+        try {
+            $asset = $this->inventory->openByExternalId($external, request()->user()?->id);
+        } catch (\Throwable $e) {
+            return redirect()->route('assets.index')
+                ->with('error', 'Aset master #'.$external.' tidak dapat dibuka: '.$e->getMessage());
+        }
+
+        return redirect()->route('assets.show', $asset);
     }
 
     public function show(Asset $asset)
     {
+        // Segarkan snapshot master dari API (best effort, tidak pernah melempar error).
+        $asset = $this->inventory->refresh($asset);
+
         $asset->load([
-            'deviceType', 'location', 'currentEmployee', 'currentOrganizationUnit', 'currentLocation',
-            'storageDevices', 'assignments.employee', 'movements',
+            'deviceType', 'currentOrganizationUnit', 'currentLocation',
+            'storageDevices', 'assignments', 'movements',
             'maintenanceRecords' => fn ($q) => $q->latest('maintenance_date')->limit(10),
             'schedules' => fn ($q) => $q->whereIn('status', ['Terjadwal', 'Dalam Proses'])->orderBy('scheduled_date'),
             'followUps' => fn ($q) => $q->latest(),
@@ -97,20 +186,36 @@ class AssetController extends Controller
         $assetValues = $this->fields->loadAssetValues($asset);
         $assetGroups = $this->fields->groupsFor('asset', $asset);
 
-        return view('assets.show', compact('asset', 'assetValues', 'assetGroups'));
+        // Riwayat serah terima resmi dari API assets_rs (read-only, best effort).
+        $handovers = collect();
+        $handoverError = null;
+
+        if ($asset->external_id) {
+            $result = $this->inventory->handovers($asset->external_id, ['page' => 1, 'per_page' => 10]);
+            $handovers = $result['rows'];
+            $handoverError = $result['error'];
+        }
+
+        return view('assets.show', [
+            'asset' => $asset,
+            'assetValues' => $assetValues,
+            'assetGroups' => $assetGroups,
+            'dbUsers' => $this->safeUsers(),
+            'handovers' => $handovers,
+            'handoverError' => $handoverError,
+        ]);
     }
 
     public function edit(Asset $asset)
     {
+        $asset = $this->inventory->refresh($asset);
+
         return view('assets.edit', $this->formData($asset, request()));
     }
 
     public function update(Request $request, Asset $asset)
     {
         $data = $this->validated($request, $asset);
-        $data['hostname'] = ($data['hostname'] ?? null) ?: ($data['asset_code'] ?? $asset->asset_code);
-        $data['has_battery'] = $request->boolean('has_battery', $asset->has_battery);
-        $data['updated_by'] = $request->user()->id;
 
         if ($photo = $this->storePhoto($request)) {
             if ($asset->photo_path) {
@@ -119,9 +224,11 @@ class AssetController extends Controller
             $data['photo_path'] = $photo;
         }
 
-        $asset->update($data);
-        $this->fields->saveAssetValues($asset, $request->input('values', []));
-        $this->syncCurrentOwner($asset, $request);
+        try {
+            $asset = $this->inventory->update($asset, $data, $request->user());
+        } catch (AssetsApiException $e) {
+            return back()->withInput()->with('error', $this->apiErrorMessage($e));
+        }
 
         return redirect()->route('assets.show', $asset)->with('success', 'Aset berhasil diperbarui.');
     }
@@ -132,11 +239,32 @@ class AssetController extends Controller
             return back()->with('error', 'Aset tidak dapat dihapus karena memiliki riwayat maintenance.');
         }
 
-        $asset->delete();
+        try {
+            $this->inventory->delete($asset, request()->user());
+        } catch (AssetsApiException $e) {
+            return back()->with('error', $this->apiErrorMessage($e));
+        }
 
-        return redirect()->route('assets.index')->with('success', 'Aset berhasil dihapus.');
+        return redirect()->route('assets.index')->with('success', 'Aset berhasil dihapus dari master.');
     }
 
+    /**
+     * Pesan error API yang ramah untuk pengguna (termasuk error validasi API).
+     */
+    private function apiErrorMessage(AssetsApiException $e): string
+    {
+        $message = 'Gagal memproses master aset: '.$e->getMessage();
+
+        if ($e->errors !== []) {
+            $message .= ' ('.implode(' ', array_values($e->errors)).')';
+        }
+
+        return $message;
+    }
+
+    /**
+     * Segarkan snapshot aset dari API saat halaman detail dibuka.
+     */
     private function formData(Asset $asset, ?Request $request = null): array
     {
         $values = $this->fields->loadAssetValues($asset);
@@ -149,9 +277,9 @@ class AssetController extends Controller
             'asset' => $asset,
             'types' => DeviceType::where('is_active', true)->orderBy('sort_order')->get(),
             'locations' => Location::where('is_active', true)->orderBy('name')->get(),
-            'employees' => Employee::where('status', 'Aktif')->orderBy('full_name')->get(),
             'units' => OrganizationUnit::where('is_active', true)->orderBy('name')->get(),
-            'statuses' => self::STATUSES,
+            'options' => $this->inventory->options(),
+            'dbUsers' => $this->safeUsers(),
             'conditions' => self::CONDITIONS,
             'warrantyStatuses' => self::WARRANTY_STATUSES,
             'groups' => $this->fields->groupsFor('asset', $asset),
@@ -161,15 +289,28 @@ class AssetController extends Controller
 
     private function validated(Request $request, ?Asset $asset = null): array
     {
-        $uniqueCode = 'unique:assets,asset_code'.($asset ? ','.$asset->id : '');
-        $uniqueInventory = 'unique:assets,inventory_number'.($asset ? ','.$asset->id : '');
-
         return $request->validate([
-            'asset_code' => ['nullable', 'string', 'max:50', $uniqueCode],
-            'inventory_number' => ['nullable', 'string', 'max:60', $uniqueInventory],
+            // Data master (dikirim ke API assets_rs)
+            'nama_fixed_asset' => ['required', 'string', 'max:255'],
+            'kode' => ['nullable', 'string', 'max:255'],
+            'kode_manual' => ['nullable', 'string', 'max:255'],
+            'asset_number' => ['nullable', 'string', 'max:255'],
+            'po' => ['nullable', 'string', 'max:255'],
+            'brand' => ['nullable', 'string', 'max:255'],
+            'vendor' => ['nullable', 'string', 'max:255'],
+            'asset_type_id' => ['nullable', 'integer'],
+            'api_location_id' => ['nullable', 'integer'],
+            'status_id' => ['nullable', 'integer'],
+            'condition_id' => ['nullable', 'integer'],
+            'nilai_awal' => ['nullable', 'numeric', 'min:0'],
+            'efektif_mulai' => ['nullable', 'date'],
+            'taksiran_umur' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'deskripsi' => ['nullable', 'string', 'max:5000'],
+            'harus_dicek_fisik' => ['nullable', 'boolean'],
+
+            // Profil PM lokal
+            'device_type_id' => ['nullable', 'exists:device_types,id'],
             'hostname' => ['nullable', 'string', 'max:100'],
-            'device_type_id' => ['required', 'exists:device_types,id'],
-            'brand' => ['nullable', 'string', 'max:80'],
             'model' => ['nullable', 'string', 'max:120'],
             'serial_number' => ['nullable', 'string', 'max:100'],
             'processor' => ['nullable', 'string', 'max:150'],
@@ -179,27 +320,17 @@ class AssetController extends Controller
             'operating_system' => ['nullable', 'string', 'max:120'],
             'ip_address' => ['nullable', 'string', 'max:45'],
             'mac_address' => ['nullable', 'string', 'max:17'],
-            'location_id' => ['nullable', 'exists:locations,id'],
+            'current_location_id' => ['nullable', 'exists:locations,id'],
+            'current_organization_unit_id' => ['nullable', 'exists:organization_units,id'],
             'purchase_date' => ['nullable', 'date'],
             'warranty_status' => ['required', 'in:'.implode(',', self::WARRANTY_STATUSES)],
             'warranty_until' => ['nullable', 'date'],
             'physical_condition' => ['nullable', 'in:'.implode(',', self::CONDITIONS)],
-            'asset_status' => ['required', 'in:'.implode(',', self::STATUSES)],
             'maintenance_interval_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
             'notes' => ['nullable', 'string'],
+            'values' => ['nullable', 'array'],
             'photo' => ['nullable', 'image', 'max:4096'],
-            'current_employee_id' => ['nullable', 'exists:employees,id'],
-            'current_organization_unit_id' => ['nullable', 'exists:organization_units,id'],
-            'current_location_id' => ['nullable', 'exists:locations,id'],
         ]);
-    }
-
-    private function generateCode(DeviceType $type): string
-    {
-        $prefix = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $type->code) ?: 'AST', 0, 3));
-        $sequence = NumberSequence::next('asset:'.$type->code);
-
-        return sprintf('%s-%04d', $prefix, $sequence);
     }
 
     private function storePhoto(Request $request): ?string
@@ -211,12 +342,12 @@ class AssetController extends Controller
         return $request->file('photo')->store('assets', 'public');
     }
 
-    private function syncCurrentOwner(Asset $asset, Request $request): void
+    private function safeUsers()
     {
-        $employee = $asset->currentEmployee;
-        $asset->update([
-            'current_organization_unit_id' => $request->input('current_organization_unit_id') ?: $employee?->organization_unit_id,
-            'current_location_id' => $request->input('current_location_id') ?: $asset->location_id,
-        ]);
+        try {
+            return $this->dbUsers->allUsers();
+        } catch (\Throwable) {
+            return collect();
+        }
     }
 }

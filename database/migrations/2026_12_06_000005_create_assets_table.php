@@ -47,7 +47,7 @@ return new class extends Migration
             $table->string('photo_path', 255)->nullable();
             $table->text('notes')->nullable();
 
-            $table->unsignedBigInteger('pic_user_id')->nullable()->index();
+            $table->unsignedBigInteger('pic_user_id')->nullable();
             $table->string('pic_name', 255)->nullable();
             $table->string('pic_nip', 50)->nullable();
             $table->string('unit_name', 255)->nullable();

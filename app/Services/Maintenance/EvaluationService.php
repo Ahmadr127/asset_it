@@ -11,8 +11,11 @@ use Illuminate\Support\Collection;
 class EvaluationService
 {
     public const BAIK = 'BAIK';
+
     public const PERHATIAN = 'PERHATIAN';
+
     public const KRITIS = 'KRITIS';
+
     public const BELUM = 'BELUM_DIEVALUASI';
 
     private const RANK = [
@@ -107,8 +110,13 @@ class EvaluationService
             $set->values->firstWhere('field_code', 'interface') ?? null,
             'value_text'
         ));
+        // pm-it lama memisahkan ambang storage per media (SSD/HDD).
+        $storageType = strtoupper((string) data_get(
+            $set->values->firstWhere('field_code', 'storage_type') ?? null,
+            'value_text'
+        ));
 
-        $candidates = $thresholds->filter(function (HardwareThreshold $threshold) use ($code, $deviceTypeId, $category) {
+        $candidates = $thresholds->filter(function (HardwareThreshold $threshold) use ($code, $deviceTypeId, $category, $storageType) {
             if ($threshold->threshold_code !== $code) {
                 return false;
             }
@@ -118,6 +126,10 @@ class EvaluationService
             }
 
             if ($threshold->category !== null && $threshold->category !== $category) {
+                return false;
+            }
+
+            if ($threshold->storage_type !== null && strtoupper((string) $threshold->storage_type) !== $storageType) {
                 return false;
             }
 
@@ -142,6 +154,7 @@ class EvaluationService
     private function specificity(HardwareThreshold $threshold): int
     {
         return ($threshold->device_type_id ? 8 : 0)
+            + ($threshold->storage_type ? 4 : 0)
             + ($threshold->model_pattern ? 4 : 0)
             + ($threshold->brand ? 2 : 0)
             + ($threshold->interface ? 1 : 0);
@@ -160,6 +173,7 @@ class EvaluationService
             if ($warning !== null && $value <= $warning) {
                 return self::PERHATIAN;
             }
+
             return self::BAIK;
         }
 
@@ -169,6 +183,7 @@ class EvaluationService
         if ($warning !== null && $value >= $warning) {
             return self::PERHATIAN;
         }
+
         return self::BAIK;
     }
 

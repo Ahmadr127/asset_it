@@ -3,13 +3,13 @@
 namespace App\Services\Integration;
 
 use App\Models\Asset;
-use App\Models\DeviceType;
 use App\Models\MaintenanceSchedule;
 use App\Models\User;
 use App\Services\Maintenance\DynamicFieldService;
 use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
@@ -44,8 +44,11 @@ class InventoryService
         $data = [];
 
         try {
-            $response = $this->api->options();
-            $data = $response['data'] ?? [];
+            $data = Cache::remember('assets_api.options', now()->addMinutes(10), function () {
+                $response = $this->api->options();
+
+                return $response['data'] ?? [];
+            });
         } catch (Throwable) {
             $data = [];
         }
@@ -54,13 +57,13 @@ class InventoryService
         $users = collect();
 
         try {
-            $units = $this->dbUser->units();
+            $units = Cache::remember('db_user.units', now()->addMinutes(2), fn () => $this->dbUser->units());
         } catch (Throwable) {
             // db_user tidak tersedia; dropdown kosong.
         }
 
         try {
-            $users = $this->dbUser->allUsers();
+            $users = Cache::remember('db_user.users', now()->addMinutes(2), fn () => $this->dbUser->allUsers());
         } catch (Throwable) {
             // db_user tidak tersedia; dropdown kosong.
         }
@@ -80,22 +83,27 @@ class InventoryService
     /**
      * Daftar aset untuk halaman /assets.
      *
+     * Filter mengikuti pm-it lama: q, asset_type_id, status_id, condition_id,
+     * location_id, pic_user_id, unit_id, date_from, date_to, pic_status.
+     *
      * @return array{assets: LengthAwarePaginator, source: string, error: ?string, total: int}
      */
     public function list(array $filters = []): array
     {
         if (! $this->api->isConfigured()) {
+            $local = $this->localList($filters);
+
             return [
-                'assets' => $this->localList($filters),
+                'assets' => $local,
                 'source' => 'local',
                 'error' => null,
-                'total' => $this->localList($filters)->total(),
+                'total' => $local->total(),
             ];
         }
 
         try {
             $page = max(1, (int) ($filters['page'] ?? 1));
-            $perPage = min(max((int) ($filters['per_page'] ?? 10), 5), 100);
+            $perPage = min(max((int) ($filters['per_page'] ?? 25), 5), 100);
 
             $params = [
                 'q' => $filters['search'] ?? null,
@@ -105,6 +113,9 @@ class InventoryService
                 'location_id' => $filters['api_location_id'] ?? null,
                 'pic_user_id' => $filters['pic_user_id'] ?? null,
                 'unit_id' => $filters['unit_id'] ?? null,
+                'date_from' => $filters['date_from'] ?? null,
+                'date_to' => $filters['date_to'] ?? null,
+                'pic_status' => $filters['pic_status'] ?? null,
                 'page' => $page,
                 'per_page' => $perPage,
             ];
@@ -113,16 +124,14 @@ class InventoryService
             $rows = collect($response['data'] ?? []);
             $meta = $response['meta'] ?? [];
 
-            $profiles = $this->ensureProfiles($rows->all());
+            // Hanya baca profil yang sudah ada; profil dibuat saat aset dibuka/dipakai.
+            $profiles = $this->profilesFor($rows->pluck('id')->all());
 
             $items = $rows->map(function (array $row) use ($profiles) {
                 $profile = $profiles->get((int) $row['id']);
 
                 return $this->viewRow($row, $profile);
             });
-
-            // Filter lokal hanya berlaku pada baris halaman ini.
-            $items = $this->applyLocalFilters($items, $filters)->values();
 
             $paginator = new LengthAwarePaginator(
                 $items,
@@ -163,6 +172,55 @@ class InventoryService
         } catch (Throwable) {
             return Asset::count();
         }
+    }
+
+    /**
+     * Ambil SELURUH baris aset yang cocok filter (untuk ekspor), mengikuti
+     * pm-it lama: maksimal 100 halaman x 100 baris.
+     *
+     * @return Collection<int, object>
+     */
+    public function exportRows(array $filters = []): Collection
+    {
+        if (! $this->api->isConfigured()) {
+            return $this->localList(['per_page' => 100] + $filters)->getCollection();
+        }
+
+        $params = [
+            'q' => $filters['search'] ?? null,
+            'asset_type_id' => $filters['asset_type_id'] ?? null,
+            'status_id' => $filters['status_id'] ?? null,
+            'condition_id' => $filters['condition_id'] ?? null,
+            'location_id' => $filters['api_location_id'] ?? null,
+            'pic_user_id' => $filters['pic_user_id'] ?? null,
+            'unit_id' => $filters['unit_id'] ?? null,
+            'date_from' => $filters['date_from'] ?? null,
+            'date_to' => $filters['date_to'] ?? null,
+            'pic_status' => $filters['pic_status'] ?? null,
+        ];
+
+        $rows = collect();
+        $page = 1;
+        $lastPage = 1;
+
+        do {
+            $response = $this->api->listAssets($params + ['page' => $page, 'per_page' => 100]);
+            $batch = collect($response['data'] ?? []);
+
+            if ($batch->isEmpty()) {
+                break;
+            }
+
+            $profiles = $this->profilesFor($batch->pluck('id')->all());
+            $rows = $rows->merge($batch->map(
+                fn (array $row) => $this->viewRow($row, $profiles->get((int) $row['id']))
+            ));
+
+            $lastPage = min((int) ($response['meta']['last_page'] ?? 1), 100);
+            $page++;
+        } while ($page <= $lastPage);
+
+        return $rows;
     }
 
     /**
@@ -211,6 +269,8 @@ class InventoryService
 
     public function create(array $data, User $user): Asset
     {
+        $this->guardWrites();
+
         if (! $this->api->isConfigured()) {
             throw new AssetsApiException('Integrasi API assets_rs belum dikonfigurasi.', 503);
         }
@@ -228,6 +288,8 @@ class InventoryService
 
     public function update(Asset $asset, array $data, User $user): Asset
     {
+        $this->guardWrites();
+
         if ($asset->external_id && $this->api->isConfigured()) {
             $response = $this->api->updateAsset($asset->external_id, $this->payload($data, $asset));
             $apiAsset = $response['data'] ?? $response;
@@ -242,6 +304,10 @@ class InventoryService
 
     public function delete(Asset $asset, User $user): void
     {
+        if ($asset->external_id) {
+            $this->guardWrites();
+        }
+
         if ($asset->external_id && $this->api->isConfigured()) {
             $this->api->deleteAsset($asset->external_id);
         }
@@ -278,6 +344,47 @@ class InventoryService
         return $result;
     }
 
+    /**
+     * Ambil profil PM yang sudah ada untuk sekumpulan external_id (tanpa membuat baru).
+     *
+     * @param  array<int, int|string>  $externalIds
+     * @return Collection<int, Asset>
+     */
+    public function profilesFor(array $externalIds): Collection
+    {
+        $ids = collect($externalIds)->map(fn ($id) => (int) $id)->filter()->unique()->values();
+
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+
+        return Asset::with('deviceType')
+            ->whereIn('external_id', $ids->all())
+            ->get()
+            ->keyBy(fn (Asset $asset) => (int) $asset->external_id);
+    }
+
+    /**
+     * Buka profil PM berdasarkan id master API (membuat profil bila belum ada).
+     */
+    public function openByExternalId(int $externalId, ?int $userId = null): Asset
+    {
+        $existing = Asset::withTrashed()->where('external_id', $externalId)->first();
+
+        if ($existing && ! $existing->trashed()) {
+            return $this->refresh($existing);
+        }
+
+        $response = $this->api->getAsset($externalId);
+        $apiAsset = $response['data'] ?? $response;
+
+        if (! is_array($apiAsset) || ! isset($apiAsset['id'])) {
+            throw new AssetsApiException('Aset tidak ditemukan pada API assets_rs.', 404, $apiAsset);
+        }
+
+        return $this->ensureProfile($apiAsset, $userId);
+    }
+
     public function ensureProfile(array $apiAsset, ?int $userId = null): Asset
     {
         $externalId = (int) ($apiAsset['id'] ?? 0);
@@ -288,8 +395,10 @@ class InventoryService
 
         return DB::transaction(function () use ($apiAsset, $externalId, $userId) {
             $asset = Asset::withTrashed()->where('external_id', $externalId)->first();
-            $deviceType = $this->resolveDeviceType($apiAsset, $asset?->device_type_id);
 
+            // Jenis perangkat PM TIDAK ditebak dari API: master assets_rs tidak
+            // memiliki field tersebut. Profil baru dibuat tanpa jenis dan diisi
+            // manual oleh admin lewat form aset.
             $code = $this->uniqueCode($this->displayCode($apiAsset), $externalId);
 
             $attributes = [
@@ -316,6 +425,7 @@ class InventoryService
                 'location_label' => $this->truncate($apiAsset['lokasi'] ?? null, 255),
                 'condition_label' => $this->truncate($apiAsset['kondisi'] ?? null, 100),
                 'source_updated_at' => $this->dateTimeOrNull($apiAsset['updated_at'] ?? null),
+                'api_payload' => $apiAsset,
                 'updated_by' => $userId,
             ];
 
@@ -325,7 +435,6 @@ class InventoryService
                 $asset->update($attributes);
             } else {
                 $attributes['hostname'] = $this->truncate($apiAsset['nama_asset'] ?? $code, 100);
-                $attributes['device_type_id'] = $deviceType->id;
                 $attributes['warranty_status'] = 'Tidak Diketahui';
                 $attributes['created_by'] = $userId;
                 $asset = Asset::create($attributes);
@@ -358,7 +467,7 @@ class InventoryService
                 ->whereDate('next_maintenance_date', '<=', now()->addDays((int) \App\Models\AppSetting::get('due_soon_days', 14))))
             ->orderBy('asset_code');
 
-        $paginator = $query->paginate((int) ($filters['per_page'] ?? 10))->withQueryString();
+        $paginator = $query->paginate((int) ($filters['per_page'] ?? 25))->withQueryString();
 
         return $paginator->through(fn (Asset $asset) => $this->localViewRow($asset));
     }
@@ -371,26 +480,139 @@ class InventoryService
             ?: 'RS-'.$apiAsset['id']);
     }
 
-    private function resolveDeviceType(array $apiAsset, ?int $currentId = null): DeviceType
+    /**
+     * Riwayat serah terima aset dari API assets_rs.
+     *
+     * @return array{rows: Collection, meta: array, error: ?string}
+     */
+    public function handovers(int $externalId, array $filters = []): array
     {
-        if ($currentId && ($existing = DeviceType::find($currentId))) {
-            return $existing;
+        $page = max(1, (int) ($filters['page'] ?? 1));
+        $perPage = min(max((int) ($filters['per_page'] ?? 10), 5), 100);
+
+        try {
+            $response = $this->api->listHandovers($externalId, ['page' => $page, 'per_page' => $perPage]);
+        } catch (Throwable $e) {
+            return ['rows' => collect(), 'meta' => [], 'error' => $e->getMessage()];
         }
 
-        $text = Str::lower(($apiAsset['tipe'] ?? '').' '.($apiAsset['nama_asset'] ?? ''));
+        return [
+            'rows' => collect($response['data']['handovers'] ?? []),
+            'meta' => (array) ($response['meta'] ?? []),
+            'error' => null,
+        ];
+    }
 
-        $code = match (true) {
-            str_contains($text, 'laptop'), str_contains($text, 'notebook'), str_contains($text, 'netbook') => 'laptop',
-            str_contains($text, 'workstation') => 'workstation',
-            str_contains($text, 'printer'), str_contains($text, 'pencetak') => 'printer',
-            str_contains($text, 'ups'), str_contains($text, 'uninterruptible') => 'ups',
-            str_contains($text, 'scanner'), str_contains($text, 'pemindai') => 'scanner',
-            str_contains($text, 'komputer'), str_contains($text, 'desktop'), str_contains($text, 'all in one'), str_contains($text, 'pc') => 'desktop-pc',
-            default => 'other',
-        };
+    /**
+     * Opsi form serah terima: master API (lokasi/kondisi/status) + pengguna db_user.
+     *
+     * @return array<string, Collection|array>
+     */
+    public function handoverOptions(): array
+    {
+        $data = [];
 
-        return DeviceType::where('code', $code)->first()
-            ?: DeviceType::orderBy('sort_order')->firstOrFail();
+        try {
+            $data = $this->api->handoverOptions()['data'] ?? [];
+        } catch (Throwable) {
+            $data = [];
+        }
+
+        $users = collect();
+
+        try {
+            $users = Cache::remember('db_user.users', now()->addMinutes(2), fn () => $this->dbUser->allUsers());
+        } catch (Throwable) {
+            // db_user tidak tersedia; dropdown PIC kosong.
+        }
+
+        return [
+            'locations' => collect($data['locations'] ?? []),
+            'conditions' => collect($data['conditions'] ?? []),
+            'statuses' => collect($data['statuses'] ?? []),
+            'users' => $users,
+        ];
+    }
+
+    /**
+     * Buat serah terima lewat API lalu segarkan snapshot PIC pada profil lokal.
+     *
+     * @return array<string, mixed>
+     */
+    public function createHandover(int $externalId, array $data, $attachment = null): array
+    {
+        $this->guardWrites();
+
+        if (! $this->api->isConfigured()) {
+            throw new AssetsApiException('Integrasi API assets_rs belum dikonfigurasi.', 503);
+        }
+
+        $payload = [
+            'to_user_id' => $this->nullableInt($data['to_user_id'] ?? null),
+            'handover_date' => $this->nullIfBlank($data['handover_date'] ?? null),
+            'location_id' => $this->nullableInt($data['location_id'] ?? null),
+            'condition_id' => $this->nullableInt($data['condition_id'] ?? null),
+            'status_id' => $this->nullableInt($data['status_id'] ?? null),
+            'notes' => $this->nullIfBlank($data['notes'] ?? null),
+        ];
+
+        $response = $this->api->createHandover($externalId, $payload, $attachment);
+
+        // Snapshot PIC lokal disusul agar daftar/detail langsung konsisten.
+        $this->refreshByExternalId($externalId);
+
+        return $response;
+    }
+
+    /**
+     * Segarkan snapshot profil berdasarkan id master API (best effort).
+     */
+    public function refreshByExternalId(int $externalId): void
+    {
+        $profile = Asset::where('external_id', $externalId)->first();
+
+        if (! $profile) {
+            return;
+        }
+
+        try {
+            $this->refresh($profile);
+        } catch (Throwable) {
+            // Biarkan snapshot terakhir dipakai bila API sedang tidak tersedia.
+        }
+    }
+
+    /**
+     * Unduh lampiran serah terima lewat API (token tidak pernah sampai ke browser).
+     *
+     * @return array{contents: string, content_type: string, filename: ?string}
+     */
+    public function handoverAttachment(int|string $handoverId): array
+    {
+        return $this->api->downloadHandoverAttachment($handoverId);
+    }
+
+    /**
+     * Segarkan snapshot profil dari API (best effort).
+     */
+    public function refresh(Asset $asset): Asset
+    {
+        if (! $asset->external_id || ! $this->api->isConfigured()) {
+            return $asset;
+        }
+
+        try {
+            $response = $this->api->getAsset($asset->external_id);
+            $apiAsset = $response['data'] ?? $response;
+
+            if (is_array($apiAsset) && isset($apiAsset['id'])) {
+                return $this->ensureProfile($apiAsset, $asset->updated_by);
+            }
+        } catch (Throwable) {
+            // Biarkan snapshot terakhir dipakai bila API sedang tidak tersedia.
+        }
+
+        return $asset;
     }
 
     private function uniqueCode(string $code, int $externalId): string
@@ -409,47 +631,50 @@ class InventoryService
         return $code;
     }
 
-    /**
-     * @return LengthAwarePaginator
-     */
-    private function applyLocalFilters(Collection $items, array $filters): Collection
-    {
-        if (! empty($filters['device_type_id'])) {
-            $items = $items->filter(fn ($row) => (string) $row->device_type_id === (string) $filters['device_type_id']);
-        }
-
-        if (! empty($filters['health'])) {
-            $items = $items->filter(fn ($row) => $row->current_health_status === $filters['health']);
-        }
-
-        if (! empty($filters['due'])) {
-            $items = $items->filter(fn ($row) => $row->next_maintenance_date && $row->next_maintenance_date->lte(now()->addDays((int) \App\Models\AppSetting::get('due_soon_days', 14))));
-        }
-
-        return $items;
-    }
-
     private function viewRow(array $apiAsset, ?Asset $profile): object
     {
+        $payload = $profile?->api_payload ?? [];
+
         return (object) [
             'id' => $profile?->id,
             'external_id' => $apiAsset['id'] ?? null,
             'asset_code' => $profile?->asset_code ?? $this->displayCode($apiAsset),
+            'kode' => $apiAsset['kode'] ?? null,
+            'kode_manual' => $apiAsset['kode_manual'] ?? null,
             'asset_name' => $apiAsset['nama_asset'] ?? $profile?->asset_name,
+            'asset_type' => $apiAsset['tipe'] ?? null,
+            'asset_type_id' => $apiAsset['asset_type_id'] ?? null,
+            'asset_number' => $apiAsset['asset_number'] ?? null,
+            'po' => $apiAsset['po'] ?? $profile?->po,
             'hostname' => $profile?->hostname ?: ($apiAsset['nama_asset'] ?? null),
             'device_type_id' => $profile?->device_type_id,
-            'device_type_name' => $profile?->deviceType?->name ?? ($apiAsset['tipe'] ?? null),
+            'device_type_name' => $profile?->deviceType?->name,
             'brand' => $apiAsset['brand'] ?? $profile?->brand,
             'model' => $profile?->model,
             'serial_number' => $apiAsset['serial_number'] ?? $profile?->serial_number,
+            'vendor' => $apiAsset['vendor'] ?? $profile?->vendor,
+            'pic' => $apiAsset['pic'] ?? null,
+            'pic_user_id' => $apiAsset['pic_user_id'] ?? null,
             'pic_name' => $apiAsset['pic_user']['nama_lengkap'] ?? $profile?->pic_name,
             'pic_nip' => $apiAsset['pic_user']['nip'] ?? $profile?->pic_nip,
             'unit_name' => $apiAsset['pic_user']['unit'] ?? $profile?->unit_name,
             'location_label' => $apiAsset['lokasi'] ?? $profile?->location_label,
+            'location_id' => $apiAsset['location_id'] ?? null,
             'asset_status' => $apiAsset['status'] ?? $profile?->asset_status,
+            'status_id' => $apiAsset['status_id'] ?? null,
             'condition_label' => $apiAsset['kondisi'] ?? $profile?->condition_label,
+            'condition_id' => $apiAsset['condition_id'] ?? null,
+            'nilai_awal' => $apiAsset['nilai_awal'] ?? $profile?->nilai_awal,
+            'efektif_mulai' => $apiAsset['efektif_mulai'] ?? $profile?->efektif_mulai?->format('Y-m-d'),
+            'taksiran_umur' => $apiAsset['taksiran_umur'] ?? $profile?->taksiran_umur,
+            'umur' => $apiAsset['umur'] ?? null,
+            'deskripsi' => $apiAsset['deskripsi'] ?? $profile?->deskripsi,
+            'harus_dicek_fisik' => (bool) ($apiAsset['harus_dicek_fisik'] ?? $profile?->harus_dicek_fisik ?? false),
+            'handover_terakhir' => $apiAsset['handover_terakhir'] ?? $payload['handover_terakhir'] ?? null,
+            'source_updated_at' => $apiAsset['updated_at'] ?? null,
             'current_health_status' => $profile?->current_health_status ?? 'BELUM_DIEVALUASI',
             'next_maintenance_date' => $profile?->next_maintenance_date,
+            'has_profile' => $profile !== null,
             'is_api' => true,
         ];
     }
@@ -460,21 +685,42 @@ class InventoryService
             'id' => $asset->id,
             'external_id' => $asset->external_id,
             'asset_code' => $asset->asset_code,
+            'kode' => $asset->api_payload['kode'] ?? null,
+            'kode_manual' => $asset->api_payload['kode_manual'] ?? $asset->asset_code,
             'asset_name' => $asset->asset_name,
+            'asset_type' => $asset->asset_type,
+            'asset_type_id' => $asset->api_payload['asset_type_id'] ?? null,
+            'asset_number' => $asset->asset_number,
+            'po' => $asset->po,
             'hostname' => $asset->hostname,
             'device_type_id' => $asset->device_type_id,
             'device_type_name' => $asset->deviceType?->name,
             'brand' => $asset->brand,
             'model' => $asset->model,
             'serial_number' => $asset->serial_number,
+            'vendor' => $asset->vendor,
+            'pic' => $asset->pic_name,
+            'pic_user_id' => $asset->pic_user_id,
             'pic_name' => $asset->pic_name,
             'pic_nip' => $asset->pic_nip,
             'unit_name' => $asset->unit_name,
             'location_label' => $asset->location_label ?: $asset->currentLocation?->label(),
+            'location_id' => $asset->api_payload['location_id'] ?? null,
             'asset_status' => $asset->asset_status,
+            'status_id' => $asset->api_payload['status_id'] ?? null,
             'condition_label' => $asset->condition_label ?: $asset->physical_condition,
+            'condition_id' => $asset->api_payload['condition_id'] ?? null,
+            'nilai_awal' => $asset->nilai_awal,
+            'efektif_mulai' => $asset->efektif_mulai?->format('Y-m-d'),
+            'taksiran_umur' => $asset->taksiran_umur,
+            'umur' => $asset->api_payload['umur'] ?? null,
+            'deskripsi' => $asset->deskripsi,
+            'harus_dicek_fisik' => (bool) $asset->harus_dicek_fisik,
+            'handover_terakhir' => $asset->api_payload['handover_terakhir'] ?? null,
+            'source_updated_at' => $asset->source_updated_at,
             'current_health_status' => $asset->current_health_status,
             'next_maintenance_date' => $asset->next_maintenance_date,
+            'has_profile' => true,
             'is_api' => false,
         ];
     }
@@ -482,7 +728,10 @@ class InventoryService
     private function applyLocalProfile(Asset $asset, array $data, int $userId): void
     {
         $attributes = [
-            'device_type_id' => $data['device_type_id'] ?? $asset->device_type_id,
+            // Jenis perangkat PM opsional: master assets_rs tidak menyediakannya.
+            'device_type_id' => array_key_exists('device_type_id', $data)
+                ? ($data['device_type_id'] ?: null)
+                : $asset->device_type_id,
             'hostname' => $this->truncate($data['hostname'] ?? null, 100) ?: $asset->hostname,
             'processor' => $this->truncate($data['processor'] ?? null, 150),
             'ram_gb' => $data['ram_gb'] ?? null,
@@ -512,27 +761,42 @@ class InventoryService
         $asset->update($attributes);
     }
 
+    private function guardWrites(): void
+    {
+        if (! config('services.assets_api.writes_enabled', true)) {
+            throw new AssetsApiException(
+                'Penulisan ke API assets_rs dinonaktifkan (ASSETS_API_WRITES=false). Aktifkan di .env untuk mengirim perubahan master.',
+                403
+            );
+        }
+    }
+
     private function payload(array $data, ?Asset $asset = null): array
     {
-        return [
-            'nama_asset' => $this->nullIfBlank($data['nama_asset'] ?? $asset?->asset_name),
-            'kode' => $this->nullIfBlank($data['kode'] ?? null),
-            'kode_manual' => $this->nullIfBlank($data['kode_manual'] ?? $data['asset_code'] ?? $asset?->asset_code),
+        $snapshot = $asset?->api_payload ?? [];
+
+        $payload = [
+            // API assets_rs memakai nama field `nama_fixed_asset`.
+            'nama_fixed_asset' => $this->nullIfBlank($data['nama_fixed_asset'] ?? $data['asset_name'] ?? $asset?->asset_name),
+            'kode' => $this->nullIfBlank($data['kode'] ?? $snapshot['kode'] ?? null),
+            'kode_manual' => $this->nullIfBlank($data['kode_manual'] ?? $asset?->asset_code),
             'asset_number' => $this->nullIfBlank($data['asset_number'] ?? $asset?->asset_number),
             'po' => $this->nullIfBlank($data['po'] ?? $asset?->po),
             'serial_number' => $this->nullIfBlank($data['serial_number'] ?? $asset?->serial_number),
             'brand' => $this->nullIfBlank($data['brand'] ?? $asset?->brand),
             'vendor' => $this->nullIfBlank($data['vendor'] ?? $asset?->vendor),
-            'asset_type_id' => $this->nullableInt($data['asset_type_id'] ?? null),
-            'location_id' => $this->nullableInt($data['api_location_id'] ?? null),
-            'status_id' => $this->nullableInt($data['status_id'] ?? null),
-            'condition_id' => $this->nullableInt($data['condition_id'] ?? null),
+            'asset_type_id' => $this->nullableInt($data['asset_type_id'] ?? $snapshot['asset_type_id'] ?? null),
+            'location_id' => $this->nullableInt($data['api_location_id'] ?? $snapshot['location_id'] ?? null),
+            'status_id' => $this->nullableInt($data['status_id'] ?? $snapshot['status_id'] ?? null),
+            'condition_id' => $this->nullableInt($data['condition_id'] ?? $snapshot['condition_id'] ?? null),
             'nilai_awal' => $this->nullableNumber($data['nilai_awal'] ?? $asset?->nilai_awal),
             'efektif_mulai' => $this->nullIfBlank($data['efektif_mulai'] ?? $asset?->efektif_mulai?->format('Y-m-d')),
             'taksiran_umur' => $this->nullableInt($data['taksiran_umur'] ?? $asset?->taksiran_umur),
             'deskripsi' => $this->nullIfBlank($data['deskripsi'] ?? $asset?->deskripsi),
             'harus_dicek_fisik' => (bool) ($data['harus_dicek_fisik'] ?? $asset?->harus_dicek_fisik ?? false),
         ];
+
+        return $payload;
     }
 
     private function mapStatus(?string $status): string

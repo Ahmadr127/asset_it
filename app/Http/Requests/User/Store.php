@@ -22,12 +22,16 @@ class Store extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => 'required|string|max:255',
-            'nik' => 'nullable|string|max:50|unique:users',
-            'username' => 'required|string|max:255|unique:users',
-            'email' => 'required|string|email|max:255|unique:users',
-            'password' => 'required|string|min:8|confirmed',
-            'role_id' => 'required|exists:roles,id'
+            'db_user_id' => 'required|integer',
+            'role_id' => 'required|exists:roles,id',
+            'is_active' => 'nullable|boolean',
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'db_user_id.required' => 'Pilih pengguna dari db_user yang akan diberi akses.',
         ];
     }
 }

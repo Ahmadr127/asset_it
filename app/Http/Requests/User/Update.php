@@ -21,16 +21,10 @@ class Update extends FormRequest
      */
     public function rules(): array
     {
-        $user = $this->route('user');
-        $userId = $user instanceof \App\Models\User ? $user->id : $user;
-
         return [
-            'name' => 'required|string|max:255',
-            'nik' => 'nullable|string|max:50|unique:users,nik,' . $userId,
-            'username' => 'required|string|max:255|unique:users,username,' . $userId,
-            'email' => 'required|string|email|max:255|unique:users,email,' . $userId,
-            'password' => 'nullable|string|min:8|confirmed',
-            'role_id' => 'required|exists:roles,id'
+            'db_user_id' => 'nullable|integer',
+            'role_id' => 'required|exists:roles,id',
+            'is_active' => 'nullable|boolean',
         ];
     }
 }

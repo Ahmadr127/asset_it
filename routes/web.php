@@ -7,8 +7,9 @@ use App\Http\Controllers\AssetStorageController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeviceTypeController;
-use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\DirectoryUserController;
 use App\Http\Controllers\FollowUpController;
+use App\Http\Controllers\HandoverController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaintenanceScheduleController;
@@ -74,7 +75,7 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
     // ===== Master Data =====
     Route::middleware('permission:master.view')->group(function () {
         Route::get('locations', [LocationController::class, 'index'])->name('locations.index');
-        Route::get('employees', [EmployeeController::class, 'index'])->name('employees.index');
+        Route::get('directory-users', [DirectoryUserController::class, 'index'])->name('directory-users.index');
         Route::get('device-types', [DeviceTypeController::class, 'index'])->name('device-types.index');
     });
 
@@ -86,11 +87,12 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
         Route::put('locations/{location}', [LocationController::class, 'update'])->name('locations.update');
         Route::delete('locations/{location}', [LocationController::class, 'destroy'])->name('locations.destroy');
 
-        Route::get('employees/create', [EmployeeController::class, 'create'])->name('employees.create');
-        Route::post('employees', [EmployeeController::class, 'store'])->name('employees.store');
-        Route::get('employees/{employee}/edit', [EmployeeController::class, 'edit'])->name('employees.edit');
-        Route::put('employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
-        Route::delete('employees/{employee}', [EmployeeController::class, 'destroy'])->name('employees.destroy');
+        Route::get('directory-users/create', [DirectoryUserController::class, 'create'])->name('directory-users.create');
+        Route::post('directory-users', [DirectoryUserController::class, 'store'])->name('directory-users.store');
+        Route::post('directory-users/sync', [DirectoryUserController::class, 'sync'])->name('directory-users.sync');
+        Route::get('directory-users/{directory_user}/edit', [DirectoryUserController::class, 'edit'])->name('directory-users.edit');
+        Route::put('directory-users/{directory_user}', [DirectoryUserController::class, 'update'])->name('directory-users.update');
+        Route::delete('directory-users/{directory_user}', [DirectoryUserController::class, 'destroy'])->name('directory-users.destroy');
 
         Route::get('device-types/create', [DeviceTypeController::class, 'create'])->name('device-types.create');
         Route::post('device-types', [DeviceTypeController::class, 'store'])->name('device-types.store');
@@ -100,12 +102,20 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
     });
 
     Route::middleware('permission:master.view')->group(function () {
-        Route::get('employees/{employee}', [EmployeeController::class, 'show'])->name('employees.show');
+        Route::get('directory-users/{directory_user}', [DirectoryUserController::class, 'show'])->name('directory-users.show');
     });
 
     // ===== Aset =====
     Route::middleware('permission:asset.view')->group(function () {
         Route::get('assets', [AssetController::class, 'index'])->name('assets.index');
+        // Buka aset master API yang profil PM-nya belum ada (membuat profil lalu redirect).
+        Route::get('assets/external/{external}', [AssetController::class, 'showExternal'])
+            ->whereNumber('external')
+            ->name('assets.external');
+    });
+
+    Route::middleware('permission:asset.export')->group(function () {
+        Route::get('assets/export.csv', [AssetController::class, 'export'])->name('assets.export');
     });
 
     Route::middleware('permission:asset.create')->group(function () {
@@ -115,11 +125,23 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
 
     Route::middleware('permission:asset.view')->group(function () {
         Route::get('assets/{asset}', [AssetController::class, 'show'])->name('assets.show');
+
+        // Riwayat serah terima aset (dibaca dari API assets_rs).
+        Route::get('assets/{asset}/handovers', [HandoverController::class, 'index'])->name('assets.handovers.index');
+
+        // Unduh lampiran serah terima (proxy token, hanya butuh izin lihat).
+        Route::get('handovers/{handover}/attachment', [HandoverController::class, 'attachment'])
+            ->whereNumber('handover')
+            ->name('handovers.attachment');
     });
 
     Route::middleware('permission:asset.update')->group(function () {
         Route::get('assets/{asset}/edit', [AssetController::class, 'edit'])->name('assets.edit');
         Route::put('assets/{asset}', [AssetController::class, 'update'])->name('assets.update');
+
+        // Serah terima aset (data resmi di API assets_rs).
+        Route::get('assets/{asset}/handovers/create', [HandoverController::class, 'create'])->name('assets.handovers.create');
+        Route::post('assets/{asset}/handovers', [HandoverController::class, 'store'])->name('assets.handovers.store');
 
         Route::post('assets/{asset}/assignments', [AssetAssignmentController::class, 'store'])->name('assets.assignments.store');
         Route::post('assets/{asset}/assignments/{assignment}/release', [AssetAssignmentController::class, 'release'])->name('assets.assignments.release');

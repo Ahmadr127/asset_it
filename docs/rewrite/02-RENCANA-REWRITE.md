@@ -1,9 +1,9 @@
 # 02 — Rencana Rewrite `pm-it` → Laravel Starterpack
 
-> Status: **RENCANA — menunggu keputusan fitur penting**
+> Status: **DIIMPLEMENTASIKAN (fase core + integrasi)** — revisi integrasi `assets_rs` & `db_user`
 > Target: `D:\Pemrograman\kerjaan\asset-it\starterpack-laravel`
 > Sumber: `D:\Pemrograman\kerjaan\asset-it\pm-it`
-> Prinsip: **rewrite bersih** (bukan port baris-per-baris), perilaku bisnis tetap, integrasi API aset/sistem-user tidak dibawa.
+> Prinsip: **rewrite bersih** (bukan port baris-per-baris), perilaku bisnis tetap, **master aset dari API `assets_rs` dan pengguna dari `db_user`**.
 
 ---
 
@@ -11,8 +11,9 @@
 
 1. Menyatukan seluruh fungsi PM-IT ke Laravel 12 + PostgreSQL dalam satu aplikasi.
 2. Menambah **maintenance dengan input dinamis per jenis perangkat** (PC, laptop, printer, UPS, scanner, dll.).
-3. Mempertahankan fitur penting lama: master aset, pengguna PC, jadwal, tindak lanjut, spare part, laporan, RBAC, audit, upload, backup.
-4. Menghilangkan duplikasi: satu jalur master aset lokal, satu sumber role/permission (starterpack), satu sistem audit (`activity_logs`).
+3. Mempertahankan fitur penting lama: master aset, pengguna PC, jadwal, tindak lanjut, laporan, RBAC, audit, upload, backup.
+4. Menghilangkan duplikasi: satu jalur master aset (**API `assets_rs`**), satu sumber pengguna (**`db_user`**), satu sumber role/permission (starterpack), satu sistem audit (`activity_logs`).
+5. Menghubungkan kembali integrasi legacy: `assets_rs` (master aset, PIC, lokasi, serah terima) dan `db_user` (users & units).
 
 ## 2. Prinsip arsitektur
 
@@ -43,10 +44,9 @@
 | Tabel | Kolom penting | Relasi |
 |---|---|---|
 | `locations` | name, building, floor, room, is_active, deleted_at | — |
-| `employees` | nik, full_name, position, organization_unit_id, location_id, room, phone_ext, email, supervisor_name, status, notes, deleted_at | `organization_units`, `locations` |
 | `device_types` | code, name, icon, has_battery, maintenance_interval_days, is_active, sort_order | — |
-| `assets` | asset_code, inventory_number, hostname, device_type_id, brand, model, serial_number, processor, ram_gb, storage_summary, gpu, operating_system, ip_address, mac_address, location_id, purchase_date, warranty_status, warranty_until, physical_condition, asset_status, attributes JSONB, photo_path, notes, current_employee_id, current_organization_unit_id, current_location_id, current_health_status, last_maintenance_date, next_maintenance_date, maintenance_interval_days, created_by, updated_by, deleted_at | `device_types`, `locations`, `employees`, `organization_units` |
-| `asset_assignments` | asset_id, employee_id, assignment_role, organization_unit_id, location_id, room, snapshots, start_date, end_date, status, is_current, reason, notes, deleted_at | `assets`, `employees` |
+| `assets` | **`external_id` (unik, tautan API)**, asset_code, inventory_number, **asset_name, asset_type, asset_number, po, vendor, nilai_awal, efektif_mulai, taksiran_umur, deskripsi, harus_dicek_fisik**, hostname, **device_type_id (nullable)**, brand, model, serial_number, processor, ram_gb, storage_summary, gpu, operating_system, ip_address, mac_address, location_id, purchase_date, warranty_status, warranty_until, physical_condition, asset_status, attributes JSONB, **api_payload JSONB (snapshot mentah API)**, photo_path, notes, **pic_user_id, pic_name, pic_nip, unit_name, location_label, condition_label, source_updated_at**, current_organization_unit_id, current_location_id, current_health_status, last_maintenance_date, next_maintenance_date, maintenance_interval_days, created_by, updated_by, deleted_at | `device_types`, `locations`, `organization_units` |
+| `asset_assignments` | asset_id, **pic_user_id** (→ `db_user.users`), assignment_role, organization_unit_id, location_id, room, **pic_name_snapshot, pic_nip_snapshot**, organization_unit_snapshot, location_snapshot, start_date, end_date, status, is_current, reason, notes, deleted_at | `assets` |
 | `asset_movements` | asset_id, movement_type, from_value, to_value, moved_at, reason, moved_by | `assets` |
 | `storage_devices` | asset_id, storage_type, interface, brand, model, serial_number, capacity_gb, is_active, installed_at, removed_at, notes | `assets` |
 
@@ -90,13 +90,10 @@ erDiagram
   roles ||--o{ role_permission : ""
   permissions ||--o{ role_permission : ""
   organization_types ||--o{ organization_units : ""
-  organization_units ||--o{ employees : ""
   organization_units ||--o{ assets : current_unit
   locations ||--o{ assets : ""
-  locations ||--o{ employees : ""
   device_types ||--o{ assets : ""
   assets ||--o{ asset_assignments : ""
-  employees ||--o{ asset_assignments : ""
   assets ||--o{ asset_movements : ""
   assets ||--o{ storage_devices : ""
   device_types ||--o{ maintenance_field_groups : ""
@@ -127,8 +124,8 @@ erDiagram
 | `users` | `users` | + kolom keamanan |
 | `departments`, `work_units` | `organization_types`, `organization_units` | hierarki / type |
 | `locations` | `locations` | tetap |
-| `employees` | `employees` | `department_id/work_unit_id` → `organization_unit_id` |
-| `assets` | `assets` | `device_type` enum → `device_type_id`; kolom integrasi dihapus |
+| `employees` | — | **tidak dibuat**; diganti `db_user.users` (lintas database) |
+| `assets` | `assets` | `device_type` enum → `device_type_id` (**nullable**, D16); + kolom tautan & snapshot API (`external_id`, `pic_*`, `api_payload`, dll.) |
 | `asset_assignments` | `asset_assignments` | `department/work_unit` → `organization_unit_id` |
 | `asset_movements` | `asset_movements` | tetap |
 | `storage_devices` | `storage_devices` | tetap |
@@ -206,24 +203,32 @@ erDiagram
 - [ ] `app_settings` + halaman pengaturan sistem.
 - [ ] Ganti nama tampilan, logo, menu.
 
-### FASE 2 — Master data organisasi & pengguna PC
-- [ ] Migrasi `locations`, `employees` (relasi ke `organization_units`).
-- [ ] Seeder organization type: Departemen, Unit Kerja.
-- [ ] CRUD lokasi (nama, gedung, lantai, ruangan, aktif).
-- [ ] CRUD pengguna PC/karyawan (NIK, nama, jabatan, unit, lokasi, ruangan, email, atasan, status, catatan).
-- [ ] Detail karyawan + perangkat yang dipakai.
-- [ ] CRUD departemen/unit memakai `organization_units` starterpack (type + parent).
-- [ ] Ekspor karyawan CSV/XLSX.
+### FASE 2 — Master data organisasi & pengguna
+- [x] Migrasi `locations`.
+- [x] Seeder organization type: Departemen, Unit Kerja.
+- [x] CRUD lokasi (nama, gedung, lantai, ruangan, aktif).
+- [x] **Menu *Pengguna & Unit*** membaca/menulis `db_user.users` + `db_user.units`
+      (`nama_lengkap`, `nip`, `username`, `email`, `unit_id`, `password`, `password_confirmation`).
+- [x] Sinkronisasi user ke `assets_rs` (`POST /sync/users`) setelah perubahan.
+- [x] CRUD departemen/unit memakai `organization_units` starterpack (type + parent).
+- [ ] Ekspor karyawan CSV/XLSX (fase laporan).
 
 ### FASE 3 — Master aset & jenis perangkat
-- [ ] Migrasi `device_types`, `assets.id device_type_id`, `attributes JSONB`.
-- [ ] Seeder jenis: Desktop PC, Laptop, Workstation, Printer, UPS, Scanner, Lainnya.
-- [ ] CRUD aset: list/filter/sort/pagination, create/update/delete, foto, QR label.
-- [ ] CRUD storage terpasang.
-- [ ] Assignment/release pengguna + PIC unit (riwayat append-only).
-- [ ] Impor Excel/CSV + template; ekspor CSV/XLSX.
-- [ ] Halaman detail aset (identitas, pengguna, storage, riwayat maintenance, jadwal, follow-up, perbaikan, grafik tren).
-- [ ] Form aset menampilkan field tambahan sesuai jenis (dari `attributes`).
+- [x] Migrasi `device_types`, `assets` (+ `external_id`, kolom snapshot API, `attributes JSONB`, `api_payload JSONB`).
+- [x] Seeder jenis: Desktop PC, Laptop, Workstation, Printer, UPS, Scanner, Lainnya.
+- [x] **Daftar aset dari API `assets_rs`** (`GET /assets`) + fallback profil lokal.
+- [x] Create/update/delete aset **via API** (`POST/PUT/DELETE /assets`), profil PM otomatis (`ensureProfile`).
+- [x] CRUD storage terpasang.
+- [x] Assignment/release PIC (riwayat append-only, `pic_user_id` dari `db_user`).
+- [x] **Serah terima (handover) via API `assets_rs`**: riwayat, form, simpan, unduh lampiran (proxy token).
+- [x] Halaman detail aset (identitas API, pengguna, storage, riwayat maintenance, jadwal, follow-up, perbaikan).
+- [x] Form aset dinamis (field master API + field PM lokal + field dinamis per jenis).
+- [x] **Paritas `/assets` dengan legacy (D17)**: filter `q`/`asset_type_id`/`status_id`/`condition_id`/
+      `location_id`/`unit_id`/`pic_user_id`/`pic_status`/`date_from`/`date_to`, `per_page` default 25,
+      kolom tabel legacy (tanpa Nilai Awal & Profil PM), detail field master lengkap.
+- [x] **`device_type_id` nullable (D16)** — tidak ditebak dari API, diisi manual admin.
+- [x] Ekspor `GET /assets/export.csv` mengikuti filter + audit `export`.
+- [ ] Impor Excel/CSV + template; ekspor XLSX (fase laporan).
 
 ### FASE 4 — Maintenance dinamis (inti)
 - [ ] Migrasi seluruh tabel maintenance dinamis (§3.3) + transaksional (§3.4).
@@ -246,20 +251,18 @@ erDiagram
 - [ ] Hapus lampiran berizin.
 - [ ] Approval Manager IT.
 
-### FASE 5 — Jadwal, tindak lanjut, perbaikan, scan
-- [ ] CRUD jadwal + tab mendatang/jatuh tempo/terlambat/selesai.
-- [ ] Assign teknisi massal; generate jadwal dari aset.
-- [ ] Sinkronisasi jadwal ↔ maintenance.
-- [ ] CRUD follow-up + filter prioritas/status/PIC/terlambat.
-- [ ] Catat perbaikan dari follow-up/maintenance.
-- [ ] Scan QR: cari aset, detail, pindah pengguna/unit/lokasi.
-- [ ] Notifikasi/toast & badge sidebar (jatuh tempo, follow-up terbuka).
+### FASE 5 — Jadwal, tindak lanjut, perbaikan
+- [x] CRUD jadwal + tab mendatang/jatuh tempo/terlambat/selesai.
+- [x] Assign teknisi massal; generate jadwal dari aset.
+- [x] Sinkronisasi jadwal ↔ maintenance.
+- [x] CRUD follow-up + filter prioritas/status/PIC/terlambat.
+- [x] Catat perbaikan dari follow-up/maintenance.
+- [x] Notifikasi/toast & badge sidebar (jatuh tempo, follow-up terbuka).
+- [x] **Scan QR tidak dibuat** (D7).
 
 ### FASE 6 — Spare part
-- [ ] CRUD spare part + stok minimum.
-- [ ] Mutasi MASUK/KELUAR/KOREKSI + `stock_after`, larangan stok minus.
-- [ ] Pemakaian dikaitkan ke aset/maintenance.
-- [ ] Riwayat mutasi (read-only).
+- [x] **Tidak dibuat** (D7). Pemakaian spare part tetap dicatat sebagai teks pada maintenance
+      (`spare_parts_needed`) dan perbaikan (`component`, `old_part`, `new_part`).
 
 ### FASE 7 — Laporan & dashboard
 - [ ] `ReportService` 7 laporan (hasil, ringkasan, per aset, perbaikan, storage, terlambat, penggunaan per unit).
@@ -291,35 +294,34 @@ app/
 ├── Http/
 │   ├── Controllers/
 │   │   ├── AuthController.php, DashboardController.php
-│   │   ├── EmployeeController.php, LocationController.php
-│   │   ├── AssetController.php, AssetStorageController.php, AssetAssignmentController.php
+│   │   ├── DirectoryUserController.php (db_user), LocationController.php
+│   │   ├── AssetController.php (API-backed), AssetStorageController.php, AssetAssignmentController.php
 │   │   ├── DeviceTypeController.php
 │   │   ├── MaintenanceController.php, MaintenanceTemplateController.php
 │   │   ├── MaintenanceScheduleController.php, FollowUpController.php, RepairController.php
-│   │   ├── SparePartController.php, ReportController.php, ScanController.php
-│   │   └── Admin/{UserController,RoleController,SettingController,ThresholdController,AuditController}.php
+│   │   ├── SettingController.php
+│   │   └── Admin/{UserController,RoleController,AuditController}.php
 │   ├── Middleware/CheckPermission.php, EnsureUserIsActive.php
-│   ├── Requests/{Asset,Employee,Maintenance,MaintenanceTemplate,Schedule,FollowUp,SparePart}/*.php
 │   └── Services/ (starterpack) + ...
 ├── Models/
 │   ├── User, Role, Permission, OrganizationType, OrganizationUnit, ActivityLog (starter)
-│   ├── Location, Employee, DeviceType, Asset, AssetAssignment, AssetMovement, StorageDevice
+│   ├── Location, DeviceType, Asset, AssetAssignment, AssetMovement, StorageDevice
 │   ├── MaintenanceFieldGroup, MaintenanceFieldDefinition, MaintenanceValueSet, MaintenanceFieldValue
 │   ├── MaintenanceChecklistDefinition, MaintenanceChecklistResult
 │   ├── MaintenanceRecord, MaintenanceSchedule, MaintenanceAttachment, HardwareThreshold
-│   ├── FollowUpAction, RepairRecord, SparePart, SparePartMovement, AppSetting, NumberSequence
+│   ├── FollowUpAction, RepairRecord, AppSetting, NumberSequence
 ├── Services/
-│   ├── Maintenance/{MaintenanceService, DynamicFieldService, EvaluationService, ScheduleService, AttachmentService}.php
-│   ├── Asset/{AssetService, ImportExportService, QrService}.php
-│   └── Report/{ReportService, ExcelExporter, PdfExporter}.php
+│   ├── Integration/{AssetsApiClient, AssetsApiException, DbUserService, DirectoryAuthenticator, InventoryService}.php
+│   ├── Maintenance/{MaintenanceService, DynamicFieldService, EvaluationService}.php
+│   └── Report/{ReportService, ExcelExporter, PdfExporter}.php (fase 7)
 resources/views/
 ├── layouts/app.blade.php (starter, disesuaikan)
 ├── dashboard.blade.php
-├── employees/, locations/, assets/, device-types/
-├── maintenance/{index,create,edit,show,print,_field-group,_field}.blade.php
+├── directory-users/, locations/, assets/, device-types/, handovers/, users/
+├── maintenance/{index,create,edit,show,print,_form}.blade.php
 ├── maintenance-templates/
-├── schedules/, follow-ups/, repairs/, spare-parts/, reports/, scan/
-└── admin/{settings,thresholds,audit,users,roles}/
+├── schedules/, follow-ups/, repairs/
+└── settings/, activity-logs/
 database/migrations/, database/seeders/
 ```
 
@@ -334,6 +336,7 @@ database/migrations/, database/seeders/
 | `asset.delete` / `asset.import` | ✔ | – | – |
 | `asset.export` | ✔ | ✔ | ✔ |
 | `employee.view` / `employee.manage` | ✔ | view | ✔ |
+| `directory_user.manage` (db_user) | ✔ | – | – |
 | `master.view` / `master.manage` | ✔ | view | view |
 | `maintenance.view` | ✔ | ✔ | ✔ |
 | `maintenance.create` / `maintenance.update` | ✔ | – | ✔ |
@@ -356,8 +359,8 @@ database/migrations/, database/seeders/
 ## 8. Kriteria penerimaan
 
 1. `php artisan migrate --seed` + `npm run build` berhasil di DB `db_asset_it`.
-2. Login, role, permission, menu, audit berjalan; 3 role default sesuai matriks.
-3. CRUD aset, jenis perangkat, lokasi, karyawan, storage, assignment berjalan.
+2. Login memakai kredensial `db_user` berjalan; role, permission, menu, audit berjalan; 3 role default sesuai matriks.
+3. CRUD aset (via API `assets_rs`), jenis perangkat, lokasi, pengguna (`db_user`), storage, assignment berjalan.
 4. Form maintenance **berubah otomatis** berdasarkan jenis perangkat:
    - PC/laptop menampilkan CPU/storage/baterai/checklist PC;
    - printer menampilkan field printer;
@@ -366,12 +369,119 @@ database/migrations/, database/seeders/
 6. Simpan Selesai membuat nomor, evaluasi, jadwal berikutnya, follow-up, approval, audit dalam satu transaksi.
 7. Laporan 7 jenis + ekspor PDF/XLSX/CSV berjalan.
 8. Semua endpoint terlindungi permission; upload hanya bisa diakses user berizin.
-9. Data lama (jika dimigrasi) tetap utuh dan tampil di UI baru.
-10. Test otomatis lulus.
+9. **Aset master selalu berasal dari `assets_rs`**; profil PM lokal tidak menduplikasi identitas master.
+10. **Pengguna/PIC berasal dari `db_user`**; tidak ada tabel `employees` lokal.
+11. **`/assets` paritas dengan pm-it lama**: filter `q`/`asset_type_id`/`status_id`/`condition_id`/
+    `location_id`/`unit_id`/`pic_user_id`/`pic_status`/`date_from`/`date_to`, `per_page` default 25,
+    ekspor CSV mengikuti filter, detail menampilkan seluruh field master termasuk `po`, `umur`,
+    `handover_terakhir`, `harus_dicek_fisik`.
+12. **Jenis perangkat PM opsional**: profil dari API dibuat dengan `device_type_id = NULL`
+    (tidak ditebak), diisi manual lewat form aset.
+13. Test otomatis lulus.
 
 ---
 
-## 9. Risiko & mitigasi
+## 11. Integrasi `assets_rs` & `db_user` (revisi)
+
+### 11.1 Alur master aset
+```
+Browser → AssetController → InventoryService ─┬→ AssetsApiClient → assets_rs (GET/POST/PUT/DELETE /assets)
+                                             └→ tabel `assets` (profil PM: hostname, spesifikasi, kesehatan, jadwal)
+```
+- `GET /assets` (list) memakai parameter API legacy: `q`, `asset_type_id`, `status_id`, `condition_id`,
+  `location_id`, `pic_user_id`, `unit_id`, `date_from`, `date_to`, `pic_status`, `page`, `per_page`
+  (`per_page` default 25, min 5, maks 100).
+- Setiap baris API dipetakan ke objek tampilan (`viewRow`) dan digabung dengan profil PM lokal
+  (kesehatan, jadwal berikutnya) bila profilnya sudah ada. **Profil tidak dibuat otomatis saat list** —
+  hanya dibaca, agar 3.826 aset tidak menghasilkan ribuan baris lokal.
+- Snapshot mentah API disimpan di `assets.api_payload` (jsonb) saat profil dibuat/disegarkan, sehingga
+  field yang tidak punya kolom sendiri (`kode`, `umur`, `handover_terakhir`, `asset_type_id`, dll.)
+  tetap dapat ditampilkan tanpa memanggil API berulang.
+- Halaman detail memanggil `GET /assets/{id}` untuk menyegarkan snapshot (`refresh`).
+- Create/update/delete: panggil API dulu, baru sinkron profil lokal. Jika API gagal, tidak ada perubahan lokal.
+- **Jenis perangkat PM tidak ditebak dari API**: `device_type_id` nullable di master, tetapi **wajib
+  dipilih eksplisit** di form maintenance. Bila profil belum punya jenis, `/maintenance/create`
+  menampilkan langkah "Tentukan Jenis Perangkat" (select kosong, tanpa default); pilihan disimpan ke
+  profil lokal (`assets.device_type_id` + `has_battery`) saat maintenance disimpan. Field/checklist/
+  threshold dinamis dirender berdasarkan jenis tersebut.
+- Ekspor `GET /assets/export.csv` menarik seluruh halaman (maks 100×100) dengan filter yang sama.
+
+### 11.2 Alur pengguna/PIC
+```
+Browser → DirectoryUserController → DbUserService → PostgreSQL `db_user` (users, units)
+                                              └→ AssetsApiClient->syncUsers() (best effort)
+```
+- Field form: `nama_lengkap`, `nip`, `username`, `email`, `unit_id`, `password`, `password_confirmation`.
+- Validasi unik: `username`, `email`, `nip` (kecuali dirinya saat update).
+- Password di-hash bcrypt; saat update boleh kosong (tidak diubah).
+- Hapus user ditolak bila masih menjadi PIC aset (cek lokal + `GET /assets?pic_user_id=`).
+- Aset & penugasan menyimpan snapshot PIC agar riwayat tidak berubah saat user dihapus/diubah.
+
+### 11.2a Alur serah terima (handover)
+```
+Browser → HandoverController → InventoryService ─┬→ AssetsApiClient → POST /assets/{id}/handovers
+                                                │                    GET  /assets/{id}/handovers
+                                                │                    GET  /handover-options
+                                                └→ refresh snapshot PIC profil lokal
+Browser → GET /handovers/{id}/attachment → AssetsApiClient (Bearer) → stream ke browser
+```
+- Form: `to_user_id` (wajib, dari `db_user`), `handover_date` (wajib), `location_id`, `condition_id`,
+  `status_id`, `notes`, `attachment` (PDF/JPG/PNG ≤5 MB).
+- Lampiran dikirim sebagai multipart; tanpa lampiran dikirim sebagai JSON (sama seperti pm-it lama).
+- Riwayat dibaca per halaman dari API; nomor dokumen diambil dari `data.document_number`.
+- Unduhan lampiran selalu lewat server agar `ASSETS_API_TOKEN` tidak terekspos.
+- Aset tanpa `external_id` (profil lokal/demo) tidak dapat membuat serah terima.
+- Setiap serah terima dicatat ke `activity_logs` (event `handover`).
+
+### 11.3 Ketahanan (resilience)
+| Kondisi | Perilaku |
+|---|---|
+| `ASSETS_API_TOKEN` kosong | Daftar memakai profil lokal, banner peringatan |
+| API timeout / 5xx | Fallback profil lokal + banner error, bukan HTTP 500 |
+| `db_user` tidak tersedia | Halaman *Pengguna & Unit* menampilkan pesan konfigurasi; dropdown PIC kosong; login memakai salinan hash lokal |
+| Lampiran serah terima gagal diambil | HTTP 404/502 dengan pesan API, halaman lain tetap normal |
+| `POST /sync/users` gagal | CRUD tetap sukses, pesan peringatan ditampilkan |
+| User `db_user` valid tapi belum diberi akses | Login ditolak dengan pesan "belum memiliki akses ke aplikasi ini" |
+
+### 11.5 Alur autentikasi (kredensial `db_user`)
+```
+Browser → POST /login (login, password)
+   → DirectoryAuthenticator::attempt()
+        ├→ DbUserService::findForLogin()   → db_user.users (username/email, case-insensitive)
+        ├→ DbUserService::verifyPassword() → Hash::check(hash db_user)
+        ├→ resolveProfile()                → users lokal (db_user_id / adopsi akun lama)
+        │     └→ bila belum ada & DB_USER_AUTO_PROVISION=true → provision(role default)
+        ├→ cek is_active + isLocked (profil lokal)
+        └→ salin identitas + hash ke profil lokal, reset failed_attempts, catat last_login_at
+```
+- `/users` = **manajemen akses**, bukan manajemen kredensial: pilih user `db_user`, tetapkan role, aktif/nonaktif.
+- `/profile` ganti password → `DbUserService::changePassword()` (tulis ke `db_user`) + salinan hash lokal.
+- Bila `db_user` mati, login jatuh ke `fallbackAttempt()` memakai salinan hash terakhir di `users`.
+- Seeder `DatabaseSeeder` menautkan `admin` ke `db_user` #1 (password `rsazra`).
+
+### 11.4 Pengujian
+- Diuji otomatis: `GET /master/options`, `GET /assets`, koneksi `db_user`, login `admin`/`rsazra`,
+  penolakan password salah, penolakan akun tanpa akses, pemberian akses via `/users`, seluruh halaman web (200).
+- Diuji manual (smoke GET, sesi login nyata):
+  - filter `/assets`: tanpa filter 3.826 baris; `q=KIEV` 17; `asset_type_id=5` 1.655; `status_id=8` 1;
+    `condition_id=1` 605; `location_id=48` 4; `pic_status=unlinked` 1.215; `date_from`/`date_to` 901;
+  - `per_page=25` → 25 baris, `per_page=50` → 50 baris;
+  - detail aset, form edit, form create, riwayat serah terima → HTTP 200;
+  - `GET /assets/export.csv?status_id=8` → CSV 1 baris data + header, audit `export` tercatat;
+  - aset hasil `ensureProfile` baru memiliki `device_type_id = NULL` dan `api_payload` lengkap.
+  - maintenance: `/maintenance/create` (picker) 200; `?asset_id=4` menampilkan langkah
+    "Tentukan Jenis Perangkat" tanpa preselect; `?asset_id=4&device_type_id=2` menampilkan grup
+    CPU + Storage + Baterai + checklist legacy (termasuk `CHARGER`); `?asset_id=1&device_type_id=1`
+    menampilkan CPU + Storage tanpa grup baterai; `/maintenance/1/edit` menampilkan select jenis.
+  - simpan + selesaikan record Laptop: `device_type_snapshot=Laptop`, `assets.device_type_id` terisi,
+    `has_battery=1`, evaluasi `cpu_temp_c` 92 → PERHATIAN (ambang laptop 90/98),
+    `storage_health_percent` SSD 65 → KRITIS (ambang 90/70), HDD 95 → BAIK,
+    `battery_health_percent` 55 → KRITIS, `next_maintenance_date` = tanggal + interval.
+- **Tidak** diuji otomatis: `POST`/`PUT`/`DELETE` ke API produksi (sesuai instruksi D13).
+
+---
+
+## 12. Risiko & mitigasi
 
 | Risiko | Mitigasi |
 |---|---|
@@ -381,16 +491,31 @@ database/migrations/, database/seeders/
 | Laporan dinamis sulit | laporan inti memakai kolom umum + detail dinamis per record; ekspor mengikuti definisi |
 | PDF/Excel belum ada | tambah library di Fase 0/7 |
 | Waktu pengerjaan besar | kerjakan per fase, verifikasi tiap fase |
+| API `assets_rs` mati saat operasional | fallback profil lokal + banner; CRUD master dinonaktifkan bila token kosong |
+| `db_user` tidak dapat diakses | pesan konfigurasi eksplisit; PIC memakai snapshot terakhir; login memakai salinan hash lokal |
+| Kredensial terpusat di `db_user` | perubahan password hanya di satu tempat; salinan hash lokal disegarkan setiap login sukses |
+| Perbedaan struktur `db_user` di server lain | query dipusatkan di `DbUserService`; sesuaikan nama tabel/kolom di satu tempat |
+| Data master berubah di API saat PM berjalan | snapshot disimpan di record maintenance; refresh hanya di halaman detail |
 
 ---
 
-## 10. Urutan eksekusi yang disarankan
+## 13. Urutan eksekusi (aktual)
 
-1. Fase 0 + 1 (fondasi, auth, RBAC, settings) — 1 sesi.
-2. Fase 2 + 3 (master data, aset) — 1–2 sesi.
-3. Fase 4 (maintenance dinamis) — 2 sesi.
-4. Fase 5 + 6 (jadwal, follow-up, spare part) — 1 sesi.
-5. Fase 7 (laporan, dashboard) — 1 sesi.
-6. Fase 8 (migrasi data, testing, dokumentasi) — 1 sesi.
+1. Fase 0 + 1 (fondasi, auth, RBAC, settings) — selesai.
+2. Fase 2 + 3 (master data, aset API-backed, pengguna `db_user`) — selesai.
+3. Fase 4 (maintenance dinamis) — selesai.
+4. Fase 5 (jadwal, follow-up, perbaikan) — selesai.
+5. Fase 6 (spare part) — tidak dibuat (D7).
+6. Fase 7 (laporan, dashboard lanjutan) — berikutnya.
+7. Fase 8 (backup, pengujian, dokumentasi) — sebagian.
+8. Revisi paritas `/assets` + jenis perangkat opsional (D16, D17) — selesai:
+   - migrasi `device_type_id` nullable + `api_payload` (jsonb);
+   - tebakan jenis perangkat dihapus, profil lama dibersihkan;
+   - filter legacy lengkap + `per_page` 25;
+   - detail aset menampilkan seluruh field master (termasuk `umur`, `po`, `handover_terakhir`);
+   - kolom tabel **Nilai Awal** & **Profil PM** dihapus;
+   - ekspor CSV `/assets/export.csv` + audit `export`.
+9. Sisa pekerjaan teknis: rapikan `pint` pada file lama starterpack, perbaiki
+   `tests/Feature/ExampleTest.php` (kini `/` redirect ke `/login`), lanjut Fase 7.
 
-> **Catatan:** keputusan pada `03-KEPUTUSAN-FITUR.md` harus dijawab sebelum Fase 2–4 dimulai, karena memengaruhi skema dan UI.
+> **Catatan:** keputusan ada di `03-KEPUTUSAN-FITUR.md`; integrasi `assets_rs` & `db_user` mengikuti D11–D17.

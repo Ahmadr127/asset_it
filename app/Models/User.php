@@ -21,6 +21,7 @@ class User extends Authenticatable
      * @var list<string>
      */
     protected $fillable = [
+        'db_user_id',
         'name',
         'nik',
         'username',
@@ -87,6 +88,7 @@ class User extends Authenticatable
         if (is_string($role)) {
             return $this->role->name === $role;
         }
+
         return $this->role->id === $role->id;
     }
 

@@ -1,11 +1,16 @@
 @php
     $isEdit = $record !== null;
     $type = $asset->deviceType;
+    $selectedTypeId = old('device_type_id', $asset->device_type_id);
+    $checklistState = $checklist;
+    $typeReloadUrl = $isEdit
+        ? route('maintenance.edit', $record)
+        : route('maintenance.create', ['asset_id' => $asset->id]);
 @endphp
 
 <x-card>
     <x-slot name="title">{{ $isEdit ? 'Edit Maintenance '.$record->maintenance_no : 'Form Maintenance — '.$asset->asset_code }}</x-slot>
-    <x-slot name="subtitle">{{ $type?->name }} · {{ trim(($asset->brand ?? '').' '.($asset->model ?? '')) }}</x-slot>
+    <x-slot name="subtitle">{{ $type?->name ?: 'Jenis perangkat belum ditentukan' }} · {{ trim(($asset->brand ?? '').' '.($asset->model ?? '')) }}</x-slot>
     <x-slot name="actions">
         <a href="{{ $isEdit ? route('maintenance.show', $record) : route('maintenance.index') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-gray-600 border border-gray-300 rounded-md bg-white hover:bg-gray-50">
             <i class="bi bi-arrow-left"></i> Kembali
@@ -15,8 +20,8 @@
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm bg-sp-primary/5 border border-sp-primary/10 rounded-lg p-3 mb-4">
         <div><div class="text-[11px] uppercase font-semibold text-gray-400">Kode Aset</div><div class="font-bold text-sp-navy">{{ $asset->asset_code }}</div></div>
         <div><div class="text-[11px] uppercase font-semibold text-gray-400">Hostname</div><div>{{ $asset->hostname ?: '—' }}</div></div>
-        <div><div class="text-[11px] uppercase font-semibold text-gray-400">Pengguna</div><div>{{ $asset->currentEmployee?->full_name ?: '—' }}</div></div>
-        <div><div class="text-[11px] uppercase font-semibold text-gray-400">Lokasi</div><div>{{ $asset->currentLocation?->label() ?: '—' }}</div></div>
+        <div><div class="text-[11px] uppercase font-semibold text-gray-400">Pengguna</div><div>{{ $asset->pic_name ?: '—' }}</div></div>
+        <div><div class="text-[11px] uppercase font-semibold text-gray-400">Lokasi</div><div>{{ $asset->location_label ?: ($asset->currentLocation?->label() ?: '—') }}</div></div>
     </div>
 
     <form action="{{ $isEdit ? route('maintenance.update', $record) : route('maintenance.store') }}" method="POST" enctype="multipart/form-data">
@@ -24,7 +29,7 @@
         @if($isEdit) @method('PUT') @endif
         <input type="hidden" name="asset_id" value="{{ $asset->id }}">
 
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+        <div class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-4 mb-4">
             <x-input name="maintenance_date" label="Tanggal Maintenance" type="date" :value="$record?->maintenance_date?->format('Y-m-d') ?? now()->toDateString()" :required="true" />
             <x-input name="check_time" label="Jam Pemeriksaan" type="time" :value="$record?->check_time" />
             <div class="mb-3">
@@ -41,6 +46,26 @@
                     <option value="Draft" {{ old('status', $record?->status ?? 'Draft') === 'Draft' ? 'selected' : '' }}>Draft</option>
                     <option value="Selesai" {{ old('status', $record?->status) === 'Selesai' ? 'selected' : '' }}>Selesai</option>
                 </select>
+            </div>
+            <div class="mb-3 md:col-span-2">
+                <label class="block text-sm font-semibold text-sp-navy mb-1">Jenis Perangkat <span class="text-red-500">*</span></label>
+                <select name="device_type_id" id="device_type_id"
+                        data-reload-url="{{ $typeReloadUrl }}"
+                        onchange="if (this.value) { window.location = this.dataset.reloadUrl + (this.dataset.reloadUrl.includes('?') ? '&' : '?') + 'device_type_id=' + encodeURIComponent(this.value); }"
+                        class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md @error('device_type_id') border-red-400 @enderror">
+                    <option value="">— Pilih jenis perangkat —</option>
+                    @foreach($deviceTypes as $deviceType)
+                        <option value="{{ $deviceType->id }}" {{ (string) $selectedTypeId === (string) $deviceType->id ? 'selected' : '' }}>{{ $deviceType->name }}</option>
+                    @endforeach
+                </select>
+                @error('device_type_id')
+                    <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
+                @enderror
+                <p class="mt-1 text-[11px] text-gray-500">
+                    Jenis disimpan pada profil PM aset, bukan pada master <span class="font-mono">assets_rs</span>.
+                    Mengubah jenis akan memuat ulang form dengan field, checklist, dan threshold yang sesuai;
+                    nilai lama dari jenis sebelumnya dihapus saat disimpan.
+                </p>
             </div>
         </div>
 
@@ -61,19 +86,19 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100">
-                        @foreach($checklists as $checklist)
+                        @foreach($checklists as $item)
                             <tr>
-                                <td class="px-3 py-2">{{ $checklist->name }}</td>
+                                <td class="px-3 py-2">{{ $item->name }}</td>
                                 <td class="px-3 py-2">
-                                    <select name="checklist[{{ $checklist->code }}][status]" class="w-full text-sm px-2 py-1.5 border border-gray-300 rounded-md">
+                                    <select name="checklist[{{ $item->code }}][status]" class="w-full text-sm px-2 py-1.5 border border-gray-300 rounded-md">
                                         <option value="">—</option>
                                         @foreach($checklistStatuses as $status)
-                                            <option value="{{ $status }}" {{ old("checklist.{$checklist->code}.status", $checklist[$checklist->code]['status'] ?? '') === $status ? 'selected' : '' }}>{{ $status }}</option>
+                                            <option value="{{ $status }}" {{ old("checklist.{$item->code}.status", $checklistState[$item->code]['status'] ?? '') === $status ? 'selected' : '' }}>{{ $status }}</option>
                                         @endforeach
                                     </select>
                                 </td>
                                 <td class="px-3 py-2">
-                                    <input type="text" name="checklist[{{ $checklist->code }}][notes]" value="{{ old("checklist.{$checklist->code}.notes", $checklist[$checklist->code]['notes'] ?? '') }}" class="w-full text-sm px-2 py-1.5 border border-gray-300 rounded-md">
+                                    <input type="text" name="checklist[{{ $item->code }}][notes]" value="{{ old("checklist.{$item->code}.notes", $checklistState[$item->code]['notes'] ?? '') }}" class="w-full text-sm px-2 py-1.5 border border-gray-300 rounded-md">
                                 </td>
                             </tr>
                         @endforeach
@@ -83,7 +108,7 @@
         @endif
 
         <h4 class="text-sm font-bold text-sp-navy mb-2 mt-4 border-b border-gray-100 pb-1 flex items-center gap-2"><i class="bi bi-card-text"></i> Kondisi & Temuan</h4>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mb-4">
             <div class="mb-3">
                 <label class="block text-sm font-semibold text-sp-navy mb-1">Kondisi Fisik</label>
                 <select name="physical_condition" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
@@ -97,7 +122,7 @@
                 <label class="block text-sm font-semibold text-sp-navy mb-1">Kondisi Akhir</label>
                 <select name="final_condition" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
                     <option value="">—</option>
-                    @foreach($physicalConditions as $condition)
+                    @foreach($finalConditions as $condition)
                         <option value="{{ $condition }}" {{ old('final_condition', $record?->final_condition) === $condition ? 'selected' : '' }}>{{ $condition }}</option>
                     @endforeach
                 </select>

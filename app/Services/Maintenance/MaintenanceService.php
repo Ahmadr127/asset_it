@@ -27,6 +27,10 @@ class MaintenanceService
             $asset = Asset::with(['deviceType', 'currentOrganizationUnit', 'currentLocation'])
                 ->findOrFail($data['asset_id']);
 
+            // Jenis perangkat PM dipilih pengguna pada form dan disimpan di
+            // profil lokal (master `assets_rs` tidak menyediakannya).
+            $this->syncDeviceType($asset, $data['device_type_id'] ?? null);
+
             $record = MaintenanceRecord::create(array_merge(
                 $this->snapshot($asset),
                 $this->baseAttributes($data, $user),
@@ -42,11 +46,40 @@ class MaintenanceService
             $this->saveChecklist($record, $asset, $data['checklist'] ?? []);
 
             if (($data['status'] ?? 'Draft') === 'Selesai') {
+                $record->setRelation('asset', $asset);
                 $this->complete($record, $user);
             }
 
             return $record->fresh();
         });
+    }
+
+    /**
+     * Simpan jenis perangkat PM pada profil aset bila pengguna memilihnya.
+     * `has_battery` mengikuti definisi jenis agar grup baterai konsisten.
+     */
+    private function syncDeviceType(Asset $asset, mixed $deviceTypeId): void
+    {
+        if ($deviceTypeId === null || $deviceTypeId === '') {
+            return;
+        }
+
+        $type = \App\Models\DeviceType::find((int) $deviceTypeId);
+
+        if (! $type) {
+            return;
+        }
+
+        if ((int) $asset->device_type_id === (int) $type->id && (bool) $asset->has_battery === (bool) $type->has_battery) {
+            return;
+        }
+
+        $asset->update([
+            'device_type_id' => $type->id,
+            'has_battery' => $type->has_battery,
+        ]);
+
+        $asset->setRelation('deviceType', $type);
     }
 
     public function update(MaintenanceRecord $record, array $data, User $user): MaintenanceRecord
@@ -55,12 +88,27 @@ class MaintenanceService
             $asset = Asset::with(['deviceType', 'currentOrganizationUnit', 'currentLocation'])
                 ->findOrFail($data['asset_id'] ?? $record->asset_id);
 
+            $previousDeviceType = $asset->device_type_id;
+
+            // Jenis perangkat PM hanya bisa diisi/diubah lewat form maintenance.
+            $this->syncDeviceType($asset, $data['device_type_id'] ?? null);
+
+            // Pastikan relasi pada record memakai objek aset terbaru agar
+            // grup field & checklist mengikuti jenis yang baru dipilih.
+            $record->setRelation('asset', $asset);
+
             $attributes = $this->baseAttributes($data, $user, $record);
             $attributes['updated_by'] = $user->id;
 
-            if ((int) $asset->id !== (int) $record->asset_id) {
+            $deviceTypeChanged = (int) $previousDeviceType !== (int) $asset->device_type_id;
+            $assetChanged = (int) $asset->id !== (int) $record->asset_id;
+
+            if ($assetChanged || $deviceTypeChanged) {
+                // Grup field & checklist berbeda per jenis; buang nilai lama agar
+                // tidak ada sisa data dari template yang tidak lagi berlaku.
                 $attributes = array_merge($attributes, $this->snapshot($asset));
                 $record->valueSets()->delete();
+                $record->checklistResults()->delete();
             }
 
             $record->update($attributes);
@@ -83,6 +131,7 @@ class MaintenanceService
     public function complete(MaintenanceRecord $record, User $user): MaintenanceRecord
     {
         return DB::transaction(function () use ($record, $user) {
+            $record->unsetRelation('asset');
             $record->loadMissing(['asset.deviceType', 'valueSets.values']);
             $this->assertRequiredFields($record);
 

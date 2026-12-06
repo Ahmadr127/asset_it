@@ -5,22 +5,31 @@ namespace App\Http\Controllers;
 use App\Models\Asset;
 use App\Models\AssetAssignment;
 use App\Models\AssetMovement;
-use App\Models\Employee;
+use App\Services\Integration\DbUserService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class AssetAssignmentController extends Controller
 {
+    public function __construct(private readonly DbUserService $dbUsers) {}
+
     public function store(Request $request, Asset $asset)
     {
         $data = $request->validate([
-            'employee_id' => ['required', 'exists:employees,id'],
+            'pic_user_id' => ['required', 'integer'],
             'assignment_role' => ['required', 'in:PENGGUNA_UTAMA,PIC_UNIT'],
             'start_date' => ['required', 'date'],
             'reason' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string'],
         ]);
 
-        $employee = Employee::with(['organizationUnit', 'location'])->findOrFail($data['employee_id']);
+        $user = $this->dbUsers->find($data['pic_user_id']);
+
+        if (! $user) {
+            throw ValidationException::withMessages([
+                'pic_user_id' => 'Pengguna tidak ditemukan di db_user.',
+            ]);
+        }
 
         $asset->assignments()
             ->where('assignment_role', $data['assignment_role'])
@@ -31,17 +40,14 @@ class AssetAssignmentController extends Controller
                 'end_date' => $data['start_date'],
             ]);
 
-        $locationLabel = $employee->location?->label();
-
         $asset->assignments()->create([
-            'employee_id' => $employee->id,
+            'pic_user_id' => $user->id,
             'assignment_role' => $data['assignment_role'],
-            'organization_unit_id' => $employee->organization_unit_id,
-            'location_id' => $employee->location_id,
-            'room' => $employee->room,
-            'employee_name_snapshot' => $employee->full_name,
-            'organization_unit_snapshot' => $employee->organizationUnit?->name,
-            'location_snapshot' => $locationLabel,
+            'room' => null,
+            'pic_name_snapshot' => $user->nama_lengkap,
+            'pic_nip_snapshot' => $user->nip,
+            'organization_unit_snapshot' => $user->nama_unit,
+            'location_snapshot' => $asset->location_label,
             'start_date' => $data['start_date'],
             'status' => 'Aktif',
             'is_current' => true,
@@ -52,9 +58,10 @@ class AssetAssignmentController extends Controller
 
         if ($data['assignment_role'] === 'PENGGUNA_UTAMA') {
             $asset->update([
-                'current_employee_id' => $employee->id,
-                'current_organization_unit_id' => $employee->organization_unit_id,
-                'current_location_id' => $employee->location_id ?: $asset->location_id,
+                'pic_user_id' => $user->id,
+                'pic_name' => $user->nama_lengkap,
+                'pic_nip' => $user->nip,
+                'unit_name' => $user->nama_unit,
                 'updated_by' => $request->user()->id,
             ]);
         }
@@ -62,8 +69,8 @@ class AssetAssignmentController extends Controller
         AssetMovement::create([
             'asset_id' => $asset->id,
             'movement_type' => 'ASSIGN',
-            'from_value' => $asset->currentEmployee?->full_name,
-            'to_value' => $employee->full_name,
+            'from_value' => $asset->getOriginal('pic_name'),
+            'to_value' => $user->nama_lengkap,
             'moved_at' => now(),
             'reason' => $data['reason'] ?? 'Penugasan '.$data['assignment_role'],
             'moved_by' => $request->user()->id,
@@ -90,8 +97,10 @@ class AssetAssignmentController extends Controller
 
         if ($assignment->assignment_role === 'PENGGUNA_UTAMA') {
             $asset->update([
-                'current_employee_id' => null,
-                'current_organization_unit_id' => null,
+                'pic_user_id' => null,
+                'pic_name' => null,
+                'pic_nip' => null,
+                'unit_name' => null,
                 'updated_by' => $request->user()->id,
             ]);
         }
@@ -99,7 +108,7 @@ class AssetAssignmentController extends Controller
         AssetMovement::create([
             'asset_id' => $asset->id,
             'movement_type' => 'RELEASE',
-            'from_value' => $assignment->employee_name_snapshot,
+            'from_value' => $assignment->pic_name_snapshot,
             'to_value' => null,
             'moved_at' => now(),
             'reason' => $request->input('reason', 'Pelepasan penugasan'),

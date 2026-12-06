@@ -31,10 +31,10 @@ return [
                 'permission' => 'master.view',
             ],
             [
-                'label' => 'Pengguna PC',
+                'label' => 'Pengguna & Unit',
                 'icon' => 'bi-people-fill',
-                'route' => 'employees.index',
-                'route_pattern' => 'employees.*',
+                'route' => 'directory-users.index',
+                'route_pattern' => 'directory-users.*',
                 'permission' => 'master.view',
             ],
             [

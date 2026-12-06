@@ -15,7 +15,7 @@ class MaintenanceScheduleController extends Controller
     {
         $tab = $request->input('tab', 'upcoming');
 
-        $schedules = MaintenanceSchedule::with(['asset.deviceType', 'asset.currentEmployee', 'technician'])
+        $schedules = MaintenanceSchedule::with(['asset.deviceType', 'technician'])
             ->when($tab === 'upcoming', fn ($q) => $q->whereIn('status', ['Terjadwal', 'Dalam Proses'])->whereDate('scheduled_date', '>=', today()))
             ->when($tab === 'due', fn ($q) => $q->whereIn('status', ['Terjadwal', 'Dalam Proses'])->whereDate('scheduled_date', '<=', today()->addDays((int) \App\Models\AppSetting::get('due_soon_days', 14))))
             ->when($tab === 'late', fn ($q) => $q->whereIn('status', ['Terjadwal', 'Dalam Proses', 'Ditunda'])->whereDate('scheduled_date', '<', today()))

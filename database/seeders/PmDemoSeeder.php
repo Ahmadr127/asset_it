@@ -5,7 +5,6 @@ namespace Database\Seeders;
 use App\Models\AppSetting;
 use App\Models\Asset;
 use App\Models\DeviceType;
-use App\Models\Employee;
 use App\Models\Location;
 use App\Models\MaintenanceSchedule;
 use App\Models\OrganizationType;
@@ -30,10 +29,8 @@ class PmDemoSeeder extends Seeder
             AppSetting::updateOrCreate(['setting_key' => $setting['setting_key']], $setting);
         }
 
-        // Jangan buat demo berulang.
-        if (Location::count() > 0) {
-            return;
-        }
+        // Seeder ini idempoten (semua updateOrCreate) sehingga aman dijalankan
+        // berulang; tidak ada early-return agar aset demo baru ikut dibuat.
 
         $departemenType = OrganizationType::updateOrCreate(
             ['name' => 'departemen'],
@@ -79,27 +76,20 @@ class PmDemoSeeder extends Seeder
         $location = Location::first();
         $unit = OrganizationUnit::where('code', 'UNIT-IT-SUP')->first();
 
-        $employee = Employee::updateOrCreate(
-            ['nik' => '198701012010011001'],
-            [
-                'full_name' => 'Budi Santoso',
-                'position' => 'Staf IT Support',
-                'organization_unit_id' => $unit?->id,
-                'location_id' => $location?->id,
-                'room' => 'Ruang IT',
-                'email' => 'budi@example.com',
-                'supervisor_name' => 'Kepala IT',
-                'status' => 'Aktif',
-            ]
-        );
+        // PIC kini merujuk ke db_user.users (lintas database); snapshot nama/NIP/unit disimpan pada aset.
+        $picName = 'Budi Santoso';
+        $picNip = '198701012010011001';
+        $unitName = $unit?->name;
 
         $desktop = DeviceType::where('code', 'desktop-pc')->first();
+        $laptop = DeviceType::where('code', 'laptop')->first();
         $printerType = DeviceType::where('code', 'printer')->first();
         $upsType = DeviceType::where('code', 'ups')->first();
 
         $assets = [
             [
                 'asset_code' => 'PC-IT-001',
+                'asset_name' => 'PC Staf IT Support',
                 'hostname' => 'PC-IT-001',
                 'device_type_id' => $desktop->id,
                 'brand' => 'Lenovo',
@@ -109,7 +99,7 @@ class PmDemoSeeder extends Seeder
                 'storage_summary' => 'SSD 512 GB',
                 'operating_system' => 'Windows 11 Pro',
                 'location_id' => $location?->id,
-                'current_employee_id' => $employee->id,
+                'pic_name' => $picName, 'pic_nip' => $picNip, 'unit_name' => $unitName,
                 'current_organization_unit_id' => $unit?->id,
                 'current_location_id' => $location?->id,
                 'asset_status' => 'Aktif',
@@ -118,7 +108,29 @@ class PmDemoSeeder extends Seeder
                 'next_maintenance_date' => now()->addDays(20)->toDateString(),
             ],
             [
+                'asset_code' => 'LPT-IT-001',
+                'asset_name' => 'Laptop Staf IT Support',
+                'hostname' => 'LPT-IT-001',
+                'device_type_id' => $laptop?->id,
+                'has_battery' => true,
+                'brand' => 'Lenovo',
+                'model' => 'ThinkPad E14 Gen 4',
+                'processor' => 'Intel Core i5-1235U',
+                'ram_gb' => 16,
+                'storage_summary' => 'SSD NVMe 512 GB',
+                'operating_system' => 'Windows 11 Pro',
+                'location_id' => $location?->id,
+                'pic_name' => $picName, 'pic_nip' => $picNip, 'unit_name' => $unitName,
+                'current_organization_unit_id' => $unit?->id,
+                'current_location_id' => $location?->id,
+                'asset_status' => 'Aktif',
+                'physical_condition' => 'Baik',
+                'warranty_status' => 'Aktif',
+                'next_maintenance_date' => now()->addDays(30)->toDateString(),
+            ],
+            [
                 'asset_code' => 'PRN-A-001',
+                'asset_name' => 'Printer Epson L3110 Ruang IT',
                 'device_type_id' => $printerType->id,
                 'brand' => 'Epson',
                 'model' => 'L3110',
@@ -132,6 +144,7 @@ class PmDemoSeeder extends Seeder
             ],
             [
                 'asset_code' => 'UPS-B-001',
+                'asset_name' => 'UPS APC Back-UPS 1200VA',
                 'device_type_id' => $upsType->id,
                 'brand' => 'APC',
                 'model' => 'Back-UPS 1200VA',

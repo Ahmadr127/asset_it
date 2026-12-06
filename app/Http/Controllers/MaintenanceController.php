@@ -4,25 +4,42 @@ namespace App\Http\Controllers;
 
 use App\Models\AppSetting;
 use App\Models\Asset;
+use App\Models\DeviceType;
 use App\Models\MaintenanceAttachment;
-use App\Models\MaintenanceChecklistResult;
 use App\Models\MaintenanceRecord;
 use App\Models\User;
+use App\Services\Integration\InventoryService;
 use App\Services\Maintenance\DynamicFieldService;
 use App\Services\Maintenance\MaintenanceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
 class MaintenanceController extends Controller
 {
-    public const PHYSICAL_CONDITIONS = ['Baik', 'Perhatian', 'Rusak Ringan', 'Rusak Berat'];
-    public const CHECKLIST_STATUSES = ['Baik', 'Perlu Perhatian', 'Rusak', 'Tidak Diperiksa'];
-    public const FOLLOW_UP_STATUSES = ['Tidak Perlu', 'Perlu Tindak Lanjut', 'Sudah Ditindaklanjuti'];
+    /**
+     * Nilai kondisi fisik mengikuti pm-it lama (`A.PHYSICAL`).
+     */
+    public const PHYSICAL_CONDITIONS = ['Baik', 'Cukup', 'Rusak Ringan', 'Rusak Berat'];
+
+    /**
+     * Kondisi akhir menurut teknisi (`M.FINAL` pada pm-it lama).
+     */
+    public const FINAL_CONDITIONS = ['Baik', 'Baik dengan catatan', 'Perlu Monitoring', 'Perlu Perbaikan', 'Kritis'];
+
+    /**
+     * Status checklist perawatan fisik (`M.TASK_STATUS` pada pm-it lama).
+     */
+    public const CHECKLIST_STATUSES = ['Sudah dilakukan', 'Tidak diperlukan', 'Belum dilakukan'];
+
+    /**
+     * Status tindak lanjut (`M.FOLLOW_STATUS` pada pm-it lama).
+     */
+    public const FOLLOW_UP_STATUSES = ['Tidak Perlu', 'Perlu Tindak Lanjut', 'Dalam Proses', 'Selesai'];
 
     public function __construct(
         private readonly MaintenanceService $service,
         private readonly DynamicFieldService $fields,
+        private readonly InventoryService $inventory,
     ) {}
 
     public function index(Request $request)
@@ -33,7 +50,7 @@ class MaintenanceController extends Controller
             ->when($search, fn ($q) => $q->where(function ($query) use ($search) {
                 $query->where('maintenance_no', 'like', "%{$search}%")
                     ->orWhere('asset_code_snapshot', 'like', "%{$search}%")
-                    ->orWhere('employee_name_snapshot', 'like', "%{$search}%");
+                    ->orWhere('pic_name_snapshot', 'like', "%{$search}%");
             }))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')))
             ->when($request->filled('health'), fn ($q) => $q->where('evaluated_status', $request->input('health')))
@@ -55,12 +72,63 @@ class MaintenanceController extends Controller
     public function create(Request $request)
     {
         $asset = null;
+
         if ($request->filled('asset_id')) {
-            $asset = Asset::with(['deviceType', 'currentEmployee', 'currentOrganizationUnit', 'currentLocation'])
+            $asset = Asset::with(['deviceType', 'currentOrganizationUnit', 'currentLocation'])
                 ->findOrFail($request->integer('asset_id'));
+        } elseif ($request->filled('external_id')) {
+            try {
+                $asset = $this->inventory->openByExternalId($request->integer('external_id'), $request->user()?->id);
+                $asset->load(['deviceType', 'currentOrganizationUnit', 'currentLocation']);
+            } catch (\Throwable $e) {
+                return redirect()->route('maintenance.create')
+                    ->with('error', 'Aset master tidak dapat dibuka: '.$e->getMessage());
+            }
         }
 
-        return view('maintenance.create', $this->formData($asset, null, $request));
+        // Jenis perangkat PM tidak pernah ditebak dari master `assets_rs`.
+        // Bila belum diisi, pengguna diarahkan memilih dulu agar field dinamis,
+        // checklist, dan threshold yang benar dapat dirender.
+        if ($asset && $request->filled('device_type_id')) {
+            $this->applyChosenDeviceType($asset, $request->integer('device_type_id'));
+        }
+
+        $candidates = collect();
+        $query = $request->string('q')->toString();
+
+        if (! $asset) {
+            try {
+                $candidates = $this->inventory->searchMaster($query, 20);
+            } catch (\Throwable $e) {
+                $candidates = collect();
+            }
+        }
+
+        $needsDeviceType = $asset !== null && $asset->device_type_id === null;
+
+        return view('maintenance.create', $this->formData($asset, null, $request) + [
+            'candidates' => $candidates,
+            'query' => $query,
+            'needsDeviceType' => $needsDeviceType,
+            'deviceTypes' => DeviceType::where('is_active', true)->orderBy('sort_order')->get(),
+        ]);
+    }
+
+    /**
+     * Terapkan jenis perangkat pilihan pengguna pada objek aset (belum disimpan).
+     * `has_battery` mengikuti definisi jenis agar grup baterai ikut tampil.
+     */
+    private function applyChosenDeviceType(Asset $asset, int $deviceTypeId): void
+    {
+        $type = DeviceType::find($deviceTypeId);
+
+        if (! $type) {
+            return;
+        }
+
+        $asset->device_type_id = $type->id;
+        $asset->setRelation('deviceType', $type);
+        $asset->has_battery = $type->has_battery;
     }
 
     public function store(Request $request)
@@ -76,7 +144,7 @@ class MaintenanceController extends Controller
     public function show(MaintenanceRecord $maintenance)
     {
         $maintenance->load([
-            'asset.deviceType', 'asset.currentEmployee', 'schedule', 'technician', 'approver',
+            'asset.deviceType', 'schedule', 'technician', 'approver',
             'checklistResults', 'attachments.uploader', 'followUps',
         ]);
 
@@ -90,7 +158,15 @@ class MaintenanceController extends Controller
     {
         $maintenance->load(['asset.deviceType', 'checklistResults', 'attachments']);
 
-        return view('maintenance.edit', $this->formData($maintenance->asset, $maintenance, request()));
+        $asset = $maintenance->asset;
+
+        // Jenis perangkat dapat diubah dari form edit; muat ulang grup field
+        // sesuai pilihan sebelum form dirender.
+        if ($asset && request()->filled('device_type_id')) {
+            $this->applyChosenDeviceType($asset, request()->integer('device_type_id'));
+        }
+
+        return view('maintenance.edit', $this->formData($asset, $maintenance, request()));
     }
 
     public function update(Request $request, MaintenanceRecord $maintenance)
@@ -179,13 +255,15 @@ class MaintenanceController extends Controller
         return [
             'asset' => $asset,
             'record' => $record,
-            'assets' => Asset::with(['deviceType', 'currentEmployee'])->orderBy('asset_code')->get(),
+            'assets' => Asset::with(['deviceType'])->orderBy('asset_code')->get(),
             'groups' => $asset ? $this->fields->groupsFor('maintenance', $asset) : collect(),
             'values' => $values,
             'checklists' => $asset ? $this->service->checklistDefinitions($asset) : collect(),
             'checklist' => $checklist,
             'technicians' => User::where('is_active', true)->orderBy('name')->get(),
+            'deviceTypes' => DeviceType::where('is_active', true)->orderBy('sort_order')->get(),
             'physicalConditions' => self::PHYSICAL_CONDITIONS,
+            'finalConditions' => self::FINAL_CONDITIONS,
             'checklistStatuses' => self::CHECKLIST_STATUSES,
             'followUpStatuses' => self::FOLLOW_UP_STATUSES,
         ];
@@ -193,14 +271,17 @@ class MaintenanceController extends Controller
 
     private function validated(Request $request, ?MaintenanceRecord $record = null): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'asset_id' => ['required', 'exists:assets,id'],
+            // Jenis perangkat PM wajib dipilih eksplisit: master `assets_rs`
+            // tidak menyediakannya dan sistem tidak boleh menebak.
+            'device_type_id' => ['required', 'exists:device_types,id'],
             'maintenance_date' => ['required', 'date'],
             'check_time' => ['nullable', 'date_format:H:i'],
             'technician_user_id' => ['nullable', 'exists:users,id'],
             'status' => ['required', 'in:Draft,Selesai'],
             'physical_condition' => ['nullable', 'in:'.implode(',', self::PHYSICAL_CONDITIONS)],
-            'final_condition' => ['nullable', 'in:'.implode(',', self::PHYSICAL_CONDITIONS)],
+            'final_condition' => ['nullable', 'in:'.implode(',', self::FINAL_CONDITIONS)],
             'user_complaint' => ['nullable', 'string'],
             'findings' => ['nullable', 'string'],
             'root_cause' => ['nullable', 'string'],
@@ -215,6 +296,8 @@ class MaintenanceController extends Controller
             'values' => ['nullable', 'array'],
             'checklist' => ['nullable', 'array'],
         ]);
+
+        return $data;
     }
 
     private function storeAttachments(Request $request, MaintenanceRecord $record): void

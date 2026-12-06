@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Integration\DirectoryAuthenticator;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 class ProfileController extends Controller
 {
+    public function __construct(private readonly DirectoryAuthenticator $authenticator) {}
+
     /**
      * Display the current user's profile.
      */
@@ -19,7 +21,7 @@ class ProfileController extends Controller
     }
 
     /**
-     * Ubah password akun yang sedang login.
+     * Ubah password akun yang sedang login (kredensial ditulis ke db_user).
      */
     public function updatePassword(Request $request)
     {
@@ -28,17 +30,13 @@ class ProfileController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        if (! Hash::check($data['current_password'], $request->user()->password)) {
+        if (! $this->authenticator->verifyCurrentPassword($request->user(), $data['current_password'])) {
             throw ValidationException::withMessages([
                 'current_password' => 'Password saat ini tidak sesuai.',
             ]);
         }
 
-        $request->user()->update([
-            'password' => $data['password'],
-            'must_change_password' => false,
-            'password_changed_at' => now(),
-        ]);
+        $this->authenticator->changePassword($request->user(), $data['password']);
 
         return back()->with('success', 'Password berhasil diubah.');
     }

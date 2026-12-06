@@ -53,7 +53,7 @@
                                 <i class="bi bi-trash"></i> Hapus
                             </button>
                         </div>
-                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                             @foreach($group->fields as $field)
                                 @php $nameExpr = "'values[{$group->code}][' + index + '][{$field->code}]'"; @endphp
                                 <div>
@@ -93,7 +93,7 @@
             </div>
         @else
             @php $row = $groupValues[0] ?? $groupValues ?? []; @endphp
-            <div class="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div class="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                 @foreach($group->fields as $field)
                     @php $value = $row[$field->code] ?? null; @endphp
                     <div>

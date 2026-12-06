@@ -60,7 +60,7 @@
                                     <div class="font-semibold">{{ $schedule->asset?->asset_code }}</div>
                                     <div class="text-[11px] text-gray-400">{{ $schedule->asset?->deviceType?->name }}</div>
                                 </td>
-                                <td class="px-3 py-2 text-xs">{{ $schedule->asset?->currentEmployee?->full_name ?: '—' }}</td>
+                                <td class="px-3 py-2 text-xs">{{ $schedule->asset?->pic_name ?: '—' }}</td>
                                 <td class="px-3 py-2 text-xs">{{ $schedule->technician?->name ?: '—' }}</td>
                                 <td class="px-3 py-2 text-xs">{{ $schedule->status }}</td>
                                 <td class="px-3 py-2 text-xs">{{ $schedule->source }}</td>

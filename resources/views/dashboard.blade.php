@@ -120,7 +120,7 @@
                             @endif
                             <div class="text-[11px] text-gray-400">{{ $schedule->asset?->deviceType?->name }}</div>
                         </td>
-                        <td class="px-4 py-2.5 text-xs">{{ $schedule->asset?->currentEmployee?->full_name ?: '—' }}</td>
+                        <td class="px-4 py-2.5 text-xs">{{ $schedule->asset?->pic_name ?: '—' }}</td>
                         <td class="px-4 py-2.5 text-xs">{{ $schedule->technician?->name ?: '—' }}</td>
                         <td class="px-4 py-2.5 text-xs">{{ $schedule->status }}</td>
                     </tr>
