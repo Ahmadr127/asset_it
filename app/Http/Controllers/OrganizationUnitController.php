@@ -107,4 +107,15 @@ class OrganizationUnitController extends Controller
         return redirect()->route('organization-units.show', $organizationUnit)
             ->with('success', "Kepala unit berhasil diubah menjadi: {$headName}");
     }
+
+    public function sync()
+    {
+        try {
+            $result = $this->unitService->syncFromDbUser();
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Sinkronisasi unit gagal: '.$e->getMessage());
+        }
+
+        return back()->with('success', "Sinkronisasi unit selesai. Dibuat: {$result['created']}, diperbarui: {$result['updated']}.");
+    }
 }

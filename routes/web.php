@@ -63,6 +63,7 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
     });
 
     Route::middleware('permission:manage_organization_units')->group(function () {
+        Route::post('organization-units/sync', [OrganizationUnitController::class, 'sync'])->name('organization-units.sync');
         Route::resource('organization-units', OrganizationUnitController::class);
         Route::post('organization-units/{organization_unit}/members', [OrganizationUnitController::class, 'addMember'])
             ->name('organization-units.add-member');

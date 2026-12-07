@@ -6,6 +6,7 @@ use App\Models\OrganizationType;
 use App\Models\OrganizationUnit;
 use App\Models\User;
 use App\Services\ActivityLogService;
+use App\Services\Integration\DbUserService;
 use Illuminate\Support\Facades\DB;
 
 class OrganizationUnitService
@@ -165,6 +166,48 @@ class OrganizationUnitService
         $this->activityLogger->logUpdated($unit, $oldData, $newData, "Head updated to {$headName} for unit {$unit->name}");
 
         return $unit;
+    }
+
+    /**
+     * Sinkronkan unit dari db_user.units ke organization_units lokal.
+     *
+     * @return array{created:int,updated:int,total:int}
+     */
+    public function syncFromDbUser(): array
+    {
+        $type = OrganizationType::where('name', 'unit-kerja')->first() ?? OrganizationType::first();
+        if (! $type) {
+            throw new \RuntimeException('Tipe organisasi belum tersedia.');
+        }
+
+        $dbUnits = collect(DB::connection('db_user')->select(
+            'select id, kode_unit, nama_unit, status_unit from units order by nama_unit'
+        ));
+
+        $created = 0;
+        $updated = 0;
+
+        foreach ($dbUnits as $u) {
+            $unit = OrganizationUnit::whereRaw('LOWER(code) = LOWER(?)', [$u->kode_unit])->first()
+                ?? OrganizationUnit::whereRaw('LOWER(name) = LOWER(?)', [$u->nama_unit])->first();
+
+            $payload = [
+                'name' => $u->nama_unit,
+                'code' => $u->kode_unit,
+                'type_id' => $unit->type_id ?? $type->id,
+                'is_active' => strtolower((string) $u->status_unit) === 'aktif',
+            ];
+
+            if ($unit) {
+                $unit->fill($payload)->save();
+                $updated++;
+            } else {
+                OrganizationUnit::create($payload + ['description' => null, 'parent_id' => null, 'head_id' => null]);
+                $created++;
+            }
+        }
+
+        return ['created' => $created, 'updated' => $updated, 'total' => OrganizationUnit::count()];
     }
 
     private function getDescendantIds(OrganizationUnit $unit): array

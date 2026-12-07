@@ -13,10 +13,21 @@
     <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
         <div class="p-6 bg-white border-b border-gray-200">
             <div class="flex justify-between items-center mb-6">
-                <h2 class="text-2xl font-bold text-gray-900">Kelola Unit Organisasi</h2>
-                <a href="{{ route('organization-units.create') }}" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded">
-                    Tambah Unit
-                </a>
+                <div>
+                    <h2 class="text-2xl font-bold text-gray-900">Kelola Unit Organisasi</h2>
+                    <p class="text-sm text-gray-500 mt-1">Master unit dari db_user (sistem-user). Bisa disinkronkan.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <form action="{{ route('organization-units.sync') }}" method="POST" onsubmit="return confirm('Sinkronkan unit dari db_user?')">
+                        @csrf
+                        <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-gray-700 border border-gray-300 rounded-md bg-white hover:bg-gray-50">
+                            <i class="bi bi-arrow-repeat"></i> Sinkron db_user
+                        </button>
+                    </form>
+                    <a href="{{ route('organization-units.create') }}" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded">
+                        Tambah Unit
+                    </a>
+                </div>
             </div>
         </div>
 
