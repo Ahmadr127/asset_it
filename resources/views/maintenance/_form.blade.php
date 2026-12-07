@@ -36,18 +36,11 @@
             <x-input name="check_time" label="Jam Pemeriksaan" type="time" :value="$record?->check_time ?? now()->format('H:i')" />
             <div class="mb-3">
                 <label class="block text-sm font-semibold text-sp-navy mb-1">Teknisi</label>
-                <select name="technician_user_id" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                    @foreach($technicians as $technician)
-                        <option value="{{ $technician->id }}" {{ old('technician_user_id', $record?->technician_user_id ?? auth()->id()) == $technician->id ? 'selected' : '' }}>{{ $technician->name }}</option>
-                    @endforeach
-                </select>
+                <x-searchable-select name="technician_user_id" :options="collect($technicians)->map(fn($t) => ['value' => $t->id, 'label' => $t->name])" :selected="old('technician_user_id', $record?->technician_user_id ?? auth()->id())" placeholder="— Pilih —" />
             </div>
             <div class="mb-3">
                 <label class="block text-sm font-semibold text-sp-navy mb-1">Status</label>
-                <select name="status" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                    <option value="Draft" {{ old('status', $record?->status ?? 'Draft') === 'Draft' ? 'selected' : '' }}>Draft</option>
-                    <option value="Selesai" {{ old('status', $record?->status) === 'Selesai' ? 'selected' : '' }}>Selesai</option>
-                </select>
+                <x-searchable-select name="status" :options="[['value' => 'Draft', 'label' => 'Draft'], ['value' => 'Selesai', 'label' => 'Selesai']]" :selected="old('status', $record?->status ?? 'Draft')" placeholder="— Pilih —" />
             </div>
             <div class="mb-3 md:col-span-2">
                 <label class="block text-sm font-semibold text-sp-navy mb-1">Jenis Perangkat <span class="text-red-500">*</span></label>
@@ -109,21 +102,11 @@
         <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mb-4">
             <div class="mb-3">
                 <label class="block text-sm font-semibold text-sp-navy mb-1">Kondisi Fisik</label>
-                <select name="physical_condition" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                    <option value="">—</option>
-                    @foreach($physicalConditions as $condition)
-                        <option value="{{ $condition }}" {{ old('physical_condition', $record?->physical_condition) === $condition ? 'selected' : '' }}>{{ $condition }}</option>
-                    @endforeach
-                </select>
+                <x-searchable-select name="physical_condition" :options="collect($physicalConditions)->map(fn($c) => ['value' => $c, 'label' => $c])" :selected="old('physical_condition', $record?->physical_condition)" placeholder="—" />
             </div>
             <div class="mb-3">
                 <label class="block text-sm font-semibold text-sp-navy mb-1">Kondisi Akhir</label>
-                <select name="final_condition" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                    <option value="">—</option>
-                    @foreach($finalConditions as $condition)
-                        <option value="{{ $condition }}" {{ old('final_condition', $record?->final_condition) === $condition ? 'selected' : '' }}>{{ $condition }}</option>
-                    @endforeach
-                </select>
+                <x-searchable-select name="final_condition" :options="collect($finalConditions)->map(fn($c) => ['value' => $c, 'label' => $c])" :selected="old('final_condition', $record?->final_condition)" placeholder="—" />
             </div>
                         <div class="md:col-span-3 xl:col-span-3">
                 <label class="block text-sm font-semibold text-sp-navy mb-1">Keterangan</label>
@@ -135,12 +118,7 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
             <div class="mb-3">
                 <label class="block text-sm font-semibold text-sp-navy mb-1">Status Tindak Lanjut</label>
-                <select name="follow_up_status" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                    <option value="">—</option>
-                    @foreach($followUpStatuses as $status)
-                        <option value="{{ $status }}" {{ old('follow_up_status', $record?->follow_up_status) === $status ? 'selected' : '' }}>{{ $status }}</option>
-                    @endforeach
-                </select>
+                <x-searchable-select name="follow_up_status" :options="collect($followUpStatuses)->map(fn($s) => ['value' => $s, 'label' => $s])" :selected="old('follow_up_status', $record?->follow_up_status)" placeholder="—" />
             </div>
             <x-input name="follow_up_target_date" label="Target Tindak Lanjut" type="date" :value="$record?->follow_up_target_date?->format('Y-m-d')" />
         </div>

@@ -176,9 +176,9 @@ class DbUserService
      */
     public function changePassword(int|string $id, string $password): void
     {
-        if (strlen($password) < 8) {
+        if (strlen($password) < 6) {
             throw ValidationException::withMessages([
-                'password' => 'Password minimal 8 karakter.',
+                'password' => 'Password minimal 6 karakter.',
             ]);
         }
 
@@ -239,9 +239,9 @@ class DbUserService
     {
         $this->assertUnique($data);
 
-        if (empty($data['password']) || strlen((string) $data['password']) < 8) {
+        if (empty($data['password']) || strlen((string) $data['password']) < 6) {
             throw ValidationException::withMessages([
-                'password' => 'Password minimal 8 karakter.',
+                'password' => 'Password minimal 6 karakter.',
             ]);
         }
 
@@ -288,9 +288,9 @@ class DbUserService
         ];
 
         if (! empty($data['password'])) {
-            if (strlen((string) $data['password']) < 8) {
+            if (strlen((string) $data['password']) < 6) {
                 throw ValidationException::withMessages([
-                    'password' => 'Password minimal 8 karakter.',
+                    'password' => 'Password minimal 6 karakter.',
                 ]);
             }
             $input['password'] = Hash::make((string) $data['password']);

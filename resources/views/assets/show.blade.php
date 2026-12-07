@@ -134,7 +134,7 @@
     </x-card>
 
     <div class="flex flex-wrap gap-1 border-b border-gray-200">
-        @foreach(['ringkasan' => 'Penugasan', 'serah' => 'Serah Terima', 'storage' => 'Storage', 'maintenance' => 'Maintenance', 'jadwal' => 'Jadwal', 'tindak' => 'Tindak Lanjut', 'perbaikan' => 'Perbaikan'] as $key => $label)
+        @foreach(['ringkasan' => 'Penugasan', 'serah' => 'Serah Terima', 'storage' => 'Storage', 'maintenance' => 'Maintenance', 'jadwal' => 'Jadwal', 'tindak' => 'Tindak Lanjut'] as $key => $label)
             <button @click="tab = '{{ $key }}'" :class="tab === '{{ $key }}' ? 'border-sp-primary text-sp-primary' : 'border-transparent text-gray-500 hover:text-sp-navy'" class="px-4 py-2 text-sm font-semibold border-b-2 -mb-px">
                 {{ $label }}
             </button>
@@ -374,11 +374,9 @@
                 @endforeach
             </x-table>
         </x-card>
-    </div>
 
-    <div x-show="tab === 'perbaikan'">
-        <x-card padding="false">
-            <x-slot name="title">Riwayat Perbaikan</x-slot>
+        <x-card padding="false" class="mt-4">
+            <x-slot name="title">Riwayat Perbaikan / Penggantian</x-slot>
             <x-table :columns="['Tanggal', 'Tipe', 'Komponen', 'Biaya', 'Vendor', 'Keterangan']" empty="Belum ada perbaikan.">
                 @foreach($asset->repairs as $repair)
                     <tr>

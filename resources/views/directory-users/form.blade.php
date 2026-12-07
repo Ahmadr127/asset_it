@@ -3,7 +3,7 @@
 @section('title', $isEdit ? 'Edit Pengguna' : 'Tambah Pengguna')
 
 @section('content')
-<div class="max-w-3xl mx-auto">
+<div class="max-w-full mx-auto">
     <x-card>
         <x-slot name="title">{{ $isEdit ? 'Edit Pengguna' : 'Tambah Pengguna' }}</x-slot>
         <x-slot name="subtitle">Data disimpan ke <code>db_user.users</code> (field lama sistem-user)</x-slot>
@@ -31,20 +31,19 @@
 
                 <div class="mb-3">
                     <label class="block text-sm font-semibold text-sp-navy mb-1">Unit Kerja</label>
-                    <select name="unit_id" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                        <option value="">— Tanpa unit —</option>
-                        @foreach($units as $unit)
-                            <option value="{{ $unit->id }}" {{ (string) old('unit_id', $user->unit_id ?? '') === (string) $unit->id ? 'selected' : '' }}>
-                                {{ $unit->nama_unit }} ({{ $unit->kode_unit }})
-                            </option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select name="unit_id" :options="collect($units)->map(fn($u) => ['value' => $u->id, 'label' => $u->nama_unit.' ('.$u->kode_unit.')'])" :selected="old('unit_id', $user->unit_id ?? '')" placeholder="— Tanpa unit —" />
                     @error('unit_id')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                </div>
+
+                <div class="mb-3">
+                    <label class="block text-sm font-semibold text-sp-navy mb-1">Role (Akses Aplikasi)</label>
+                    <x-searchable-select name="role_id" :options="collect($roles ?? [])->map(fn($r) => ['value' => $r->id, 'label' => $r->display_name.' ('.$r->name.')'])" :selected="old('role_id', $currentRole ?? '')" placeholder="— Tanpa role —" />
+                    @error('role_id')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
 
                 <x-input name="password" label="{{ $isEdit ? 'Password Baru (kosongkan bila tidak diubah)' : 'Password' }}"
                     type="password" :value="null" :required="! $isEdit"
-                    help="Minimal 8 karakter" />
+                    help="Minimal 6 karakter" />
 
                 <x-input name="password_confirmation" label="Konfirmasi Password" type="password" :value="null"
                     :required="! $isEdit" />

@@ -3,7 +3,7 @@
 @section('title', 'Detail Pengguna')
 
 @section('content')
-<div class="max-w-3xl mx-auto space-y-4">
+<div class="max-w-full mx-auto space-y-4">
     <x-card>
         <x-slot name="title">{{ $user->nama_lengkap }}</x-slot>
         <x-slot name="subtitle">db_user.users · ID {{ $user->id }}</x-slot>
@@ -28,6 +28,7 @@
                 <div>{{ $user->nama_unit ?: '—' }} @if($user->kode_unit)<span class="text-xs text-gray-400">({{ $user->kode_unit }})</span>@endif</div>
             </div>
             <div><div class="text-[11px] uppercase font-semibold text-gray-400">Status Unit</div><div>{{ $user->status_unit ?: '—' }}</div></div>
+            <div><div class="text-[11px] uppercase font-semibold text-gray-400">Role (Akses Aplikasi)</div><div>{{ $roleName ?: '— (belum ada profil lokal)' }}</div></div>
             <div><div class="text-[11px] uppercase font-semibold text-gray-400">Dibuat</div><div class="text-xs text-gray-500">{{ $user->created_at ? \Carbon\Carbon::parse($user->created_at)->format('d/m/Y H:i') : '—' }}</div></div>
             <div><div class="text-[11px] uppercase font-semibold text-gray-400">Diperbarui</div><div class="text-xs text-gray-500">{{ $user->updated_at ? \Carbon\Carbon::parse($user->updated_at)->format('d/m/Y H:i') : '—' }}</div></div>
         </div>

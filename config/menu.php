@@ -20,8 +20,15 @@ return [
                 'label' => 'Master Aset',
                 'icon' => 'bi-pc-display',
                 'route' => 'assets.index',
-                'route_pattern' => 'assets.*',
+                'route_pattern' => 'assets.index',
                 'permission' => 'asset.view',
+            ],
+            [
+                'label' => 'Aset Saya',
+                'icon' => 'bi-person-badge',
+                'route' => 'assets.mine',
+                'route_pattern' => 'assets.mine',
+                'permission' => 'asset.mine',
             ],
             [
                 'label' => 'Jenis Perangkat',
@@ -73,21 +80,29 @@ return [
         ],
     ],
     [
-        'title' => 'Organisasi & Pengaturan',
+        'title' => 'Pengaturan',
         'menus' => [
+              [
+                'label' => 'Pengguna',
+                'icon' => 'bi-people-fill',
+                'route' => 'directory-users.index',
+                'route_pattern' => 'directory-users.*',
+                'permission' => 'master.view',
+            ],
             [
-                'label' => 'Hak Akses',
+                'label' => 'Roles & Hak Akses',
                 'icon' => 'bi-person-fill-gear',
                 'permissions' => ['manage_roles'],
-                'children' => [
-                    [
-                        'label' => 'Roles',
-                        'icon' => 'bi-person-fill-check',
-                        'route' => 'roles.index',
-                        'route_pattern' => 'roles.*',
-                        'permission' => 'manage_roles',
-                    ],
-                ],
+                'route' => 'roles.index',
+                // 'children' => [
+                //     [
+                //         'label' => 'Roles',
+                //         'icon' => 'bi-person-fill-check',
+                //         'route' => 'roles.index',
+                //         'route_pattern' => 'roles.*',
+                //         'permission' => 'manage_roles',
+                //     ],
+                // ],
             ],
             [
                 'label' => 'Organisasi',
@@ -124,13 +139,7 @@ return [
                 'route_pattern' => 'activity-logs.*',
                 'permission' => 'view_activity_logs',
             ],
-            [
-                'label' => 'Pengguna & Unit',
-                'icon' => 'bi-people-fill',
-                'route' => 'directory-users.index',
-                'route_pattern' => 'directory-users.*',
-                'permission' => 'master.view',
-            ],
+          
         ],
     ],
 ];

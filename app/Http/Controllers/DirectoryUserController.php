@@ -3,13 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Services\Integration\DbUserService;
+use App\Services\Integration\DirectoryAuthenticator;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class DirectoryUserController extends Controller
 {
-    public function __construct(private readonly DbUserService $dbUsers) {}
+    public function __construct(
+        private readonly DbUserService $dbUsers,
+        private readonly DirectoryAuthenticator $authenticator,
+    ) {}
 
     public function index(Request $request)
     {
@@ -72,7 +76,10 @@ class DirectoryUserController extends Controller
 
         abort_if(! $user, 404);
 
-        return view('directory-users.show', compact('user'));
+        $localUser = \App\Models\User::where('db_user_id', $directory_user)->first();
+        $roleName = $localUser?->role?->display_name ?: $localUser?->role?->name;
+
+        return view('directory-users.show', compact('user', 'roleName'));
     }
 
     public function edit(int $directory_user)
@@ -101,6 +108,25 @@ class DirectoryUserController extends Controller
             throw $e;
         } catch (Throwable $e) {
             return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        // Sinkronkan role pada profil lokal (akses aplikasi) bila role dikirim.
+        if ($request->filled('role_id')) {
+            $local = \App\Models\User::where('db_user_id', $directory_user)->first();
+            if (! $local) {
+                // Provision profil lokal bila belum ada, agar role bisa disimpan.
+                try {
+                    $dbUser = $this->dbUsers->find($directory_user);
+                    if ($dbUser) {
+                        $local = $this->authenticator->resolveProfile($dbUser);
+                    }
+                } catch (Throwable) {
+                    $local = null;
+                }
+            }
+            if ($local) {
+                $local->update(['role_id' => $request->input('role_id')]);
+            }
         }
 
         return redirect()->route('directory-users.show', $directory_user)
@@ -146,9 +172,18 @@ class DirectoryUserController extends Controller
             $error = $e->getMessage();
         }
 
+        $roles = \App\Models\Role::where('is_active', true)->orderBy('display_name')->get();
+        $currentRole = null;
+        if ($user) {
+            $local = \App\Models\User::where('db_user_id', $user->id)->first();
+            $currentRole = $local?->role_id;
+        }
+
         return [
             'user' => $user,
             'units' => $units,
+            'roles' => $roles,
+            'currentRole' => $currentRole,
             'error' => $error,
         ];
     }
@@ -161,7 +196,7 @@ class DirectoryUserController extends Controller
             'username' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email', 'max:150'],
             'unit_id' => ['nullable', 'integer'],
-            'password' => [$isUpdate ? 'nullable' : 'required', 'string', 'min:8', 'confirmed'],
+            'password' => [$isUpdate ? 'nullable' : 'required', 'string', 'min:6', 'confirmed'],
         ]);
     }
 

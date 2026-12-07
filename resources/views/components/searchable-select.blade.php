@@ -40,9 +40,21 @@
         placeholder: @js($placeholder),
         options: @js($normalizedOptions),
         get filtered() {
-            if (!this.search) return this.options;
-            const q = this.search.toLowerCase();
-            return this.options.filter(o => String(o.label ?? '').toLowerCase().includes(q));
+            if (!this.search || !String(this.search).trim()) return this.options;
+            const q = String(this.search).trim().toLowerCase();
+            const score = (o) => {
+                const l = String(o.label ?? '').toLowerCase();
+                const v = String(o.value ?? '').toLowerCase();
+                if (l === q || v === q) return 0;
+                if (l.startsWith(q) || v.startsWith(q)) return 1;
+                if (l.includes(q) || v.includes(q)) return 2;
+                return 3;
+            };
+            return this.options
+                .map(o => ({ o, s: score(o) }))
+                .filter(x => x.s < 3)
+                .sort((a, b) => a.s - b.s || String(a.o.label ?? '').localeCompare(String(b.o.label ?? '')))
+                .map(x => x.o);
         },
         init() {
             const found = this.options.find(o => String(o.value) === String(this.value));

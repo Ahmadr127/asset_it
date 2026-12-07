@@ -52,42 +52,22 @@
 
                 <div class="mb-3">
                     <label class="block text-sm font-semibold text-sp-navy mb-1">Tipe Aset (API)</label>
-                    <select name="asset_type_id" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                        <option value="">— Pilih —</option>
-                        @foreach($apiTypes as $type)
-                            <option value="{{ $type['id'] }}" {{ (string) $selected['asset_type_id'] === (string) $type['id'] ? 'selected' : '' }}>{{ $type['name'] }}</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select name="asset_type_id" :options="collect($apiTypes)->map(fn($t) => ['value' => $t['id'], 'label' => $t['name']])" :selected="$selected['asset_type_id']" placeholder="— Pilih —" />
                 </div>
 
                 <div class="mb-3">
                     <label class="block text-sm font-semibold text-sp-navy mb-1">Lokasi (API)</label>
-                    <select name="api_location_id" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                        <option value="">— Pilih —</option>
-                        @foreach($apiLocations as $location)
-                            <option value="{{ $location['id'] }}" {{ (string) $selected['api_location_id'] === (string) $location['id'] ? 'selected' : '' }}>{{ $location['name'] }}</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select name="api_location_id" :options="collect($apiLocations)->map(fn($l) => ['value' => $l['id'], 'label' => $l['name']])" :selected="$selected['api_location_id']" placeholder="— Pilih —" />
                 </div>
 
                 <div class="mb-3">
                     <label class="block text-sm font-semibold text-sp-navy mb-1">Status Aset (API)</label>
-                    <select name="status_id" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                        <option value="">— Pilih —</option>
-                        @foreach($apiStatuses as $status)
-                            <option value="{{ $status['id'] }}" {{ (string) $selected['status_id'] === (string) $status['id'] ? 'selected' : '' }}>{{ $status['name'] }}</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select name="status_id" :options="collect($apiStatuses)->map(fn($s) => ['value' => $s['id'], 'label' => $s['name']])" :selected="$selected['status_id']" placeholder="— Pilih —" />
                 </div>
 
                 <div class="mb-3">
                     <label class="block text-sm font-semibold text-sp-navy mb-1">Kondisi Aset (API)</label>
-                    <select name="condition_id" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                        <option value="">— Pilih —</option>
-                        @foreach($apiConditions as $condition)
-                            <option value="{{ $condition['id'] }}" {{ (string) $selected['condition_id'] === (string) $condition['id'] ? 'selected' : '' }}>{{ $condition['name'] }}</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select name="condition_id" :options="collect($apiConditions)->map(fn($c) => ['value' => $c['id'], 'label' => $c['name']])" :selected="$selected['condition_id']" placeholder="— Pilih —" />
                 </div>
 
                 <div class="mb-3">
@@ -129,6 +109,11 @@
                     <p class="mt-1 text-[11px] text-gray-500">Master <span class="font-mono">assets_rs</span> tidak memiliki jenis perangkat PM. Isi manual agar field &amp; checklist maintenance dinamis muncul.</p>
                 </div>
 
+                <div class="mb-3">
+                    <label class="block text-sm font-semibold text-sp-navy mb-1">Kondisi Fisik PM</label>
+                    <x-searchable-select name="physical_condition" :options="collect($physicalConditions)->map(fn($c) => ['value' => $c, 'label' => $c])" :selected="old('physical_condition', $asset->physical_condition)" placeholder="—" />
+                </div>
+
                 <x-input name="hostname" label="Hostname" :value="$asset->hostname" help="Default mengikuti nama aset" />
 
                 @if($types->firstWhere('id', $asset->device_type_id)?->category === 'pc' || ! $asset->exists)
@@ -152,21 +137,12 @@
 
                 <div class="mb-3">
                     <label class="block text-sm font-semibold text-sp-navy mb-1">Kondisi Fisik PM</label>
-                    <select name="physical_condition" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                        <option value="">—</option>
-                        @foreach($conditions as $condition)
-                            <option value="{{ $condition }}" {{ old('physical_condition', $asset->physical_condition) === $condition ? 'selected' : '' }}>{{ $condition }}</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select name="physical_condition" :options="collect($physicalConditions)->map(fn($c) => ['value' => $c, 'label' => $c])" :selected="old('physical_condition', $asset->physical_condition)" placeholder="—" />
                 </div>
 
                 <div class="mb-3">
                     <label class="block text-sm font-semibold text-sp-navy mb-1">Status Garansi</label>
-                    <select name="warranty_status" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                        @foreach($warrantyStatuses as $warranty)
-                            <option value="{{ $warranty }}" {{ old('warranty_status', $asset->warranty_status) === $warranty ? 'selected' : '' }}>{{ $warranty }}</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select name="warranty_status" :options="collect($warrantyStatuses)->map(fn($w) => ['value' => $w, 'label' => $w])" :selected="old('warranty_status', $asset->warranty_status)" placeholder="— Pilih —" />
                 </div>
 
                 <x-input name="purchase_date" label="Tanggal Pembelian" type="date" :value="$asset->purchase_date?->format('Y-m-d')" />

@@ -3,7 +3,7 @@
 @section('title', 'Edit Akses Pengguna')
 
 @section('content')
-<div class="max-w-3xl mx-auto">
+<div class="max-w-full mx-auto">
     <x-card>
         <x-slot name="title">Edit Akses: {{ $user->name }}</x-slot>
         <x-slot name="subtitle">

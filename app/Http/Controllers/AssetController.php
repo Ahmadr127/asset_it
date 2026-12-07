@@ -32,13 +32,20 @@ class AssetController extends Controller
         // `search`/`api_location_id` agar tautan versi sebelumnya tetap bekerja.
         $search = trim((string) ($request->input('q') ?? $request->input('search', '')));
 
+        // Filter "aset saya": aset yang PIC-nya user yang sedang login.
+        $picUserId = $request->input('pic_user_id');
+        $isMine = $request->boolean('mine') || $request->routeIs('assets.mine');
+        if ($isMine && auth()->check()) {
+            $picUserId = auth()->user()->db_user_id;
+        }
+
         $result = $this->inventory->list([
             'search' => $search,
             'asset_type_id' => $request->input('asset_type_id'),
             'status_id' => $request->input('status_id'),
             'condition_id' => $request->input('condition_id'),
             'api_location_id' => $request->input('location_id') ?? $request->input('api_location_id'),
-            'pic_user_id' => $request->input('pic_user_id'),
+            'pic_user_id' => $picUserId,
             'unit_id' => $request->input('unit_id'),
             'pic_status' => $request->input('pic_status'),
             'date_from' => $request->input('date_from'),
@@ -171,8 +178,10 @@ class AssetController extends Controller
 
     public function show(Asset $asset)
     {
-        // Segarkan snapshot master dari API (best effort, tidak pernah melempar error).
-        $asset = $this->inventory->refresh($asset);
+        // Segarkan snapshot master dari API hanya jika belum segar (< 5 menit), agar load cepat.
+        if (! $asset->updated_at || $asset->updated_at->lt(now()->subMinutes(5))) {
+            $asset = $this->inventory->refresh($asset);
+        }
 
         $asset->load([
             'deviceType', 'currentOrganizationUnit', 'currentLocation',
@@ -183,6 +192,13 @@ class AssetController extends Controller
             'repairs' => fn ($q) => $q->latest('repair_date'),
         ]);
 
+        // Sinkronkan status kesehatan aset dengan maintenance terakhir (hindari inkonsistensi).
+        $latestMaintenance = $asset->maintenanceRecords->first();
+        if ($latestMaintenance && $latestMaintenance->evaluated_status && $asset->current_health_status !== $latestMaintenance->evaluated_status) {
+            $asset->update(['current_health_status' => $latestMaintenance->evaluated_status]);
+            $asset->current_health_status = $latestMaintenance->evaluated_status;
+        }
+
         $assetValues = $this->fields->loadAssetValues($asset);
         $assetGroups = $this->fields->groupsFor('asset', $asset);
 
@@ -191,9 +207,12 @@ class AssetController extends Controller
         $handoverError = null;
 
         if ($asset->external_id) {
-            $result = $this->inventory->handovers($asset->external_id, ['page' => 1, 'per_page' => 10]);
-            $handovers = $result['rows'];
-            $handoverError = $result['error'];
+            $handovers = \Illuminate\Support\Facades\Cache::remember('asset.handovers.'.$asset->external_id, now()->addMinutes(5), function () use ($asset) {
+                $result = $this->inventory->handovers($asset->external_id, ['page' => 1, 'per_page' => 10]);
+                return ['rows' => $result['rows'], 'error' => $result['error']];
+            });
+            $handoverError = $handovers['error'] ?? null;
+            $handovers = $handovers['rows'] ?? collect();
         }
 
         return view('assets.show', [

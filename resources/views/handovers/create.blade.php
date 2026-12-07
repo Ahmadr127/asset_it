@@ -48,32 +48,17 @@
 
                         <div class="mb-3">
                             <label class="block text-sm font-semibold text-sp-navy mb-1">Lokasi</label>
-                            <select name="location_id" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                                <option value="">— Tetap / tidak diubah —</option>
-                                @foreach($options['locations'] as $location)
-                                    <option value="{{ $location['id'] }}" {{ (string) old('location_id') === (string) $location['id'] ? 'selected' : '' }}>{{ $location['name'] }}</option>
-                                @endforeach
-                            </select>
+                            <x-searchable-select name="location_id" :options="collect($options['locations'])->map(fn($l) => ['value' => $l['id'], 'label' => $l['name']])" :selected="old('location_id')" placeholder="— Tetap / tidak diubah —" />
                         </div>
 
                         <div class="mb-3">
                             <label class="block text-sm font-semibold text-sp-navy mb-1">Kondisi</label>
-                            <select name="condition_id" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                                <option value="">— Tetap / tidak diubah —</option>
-                                @foreach($options['conditions'] as $condition)
-                                    <option value="{{ $condition['id'] }}" {{ (string) old('condition_id') === (string) $condition['id'] ? 'selected' : '' }}>{{ $condition['name'] }}</option>
-                                @endforeach
-                            </select>
+                            <x-searchable-select name="condition_id" :options="collect($options['conditions'])->map(fn($c) => ['value' => $c['id'], 'label' => $c['name']])" :selected="old('condition_id')" placeholder="— Tetap / tidak diubah —" />
                         </div>
 
                         <div class="mb-3">
                             <label class="block text-sm font-semibold text-sp-navy mb-1">Status Aset</label>
-                            <select name="status_id" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                                <option value="">— Tetap / tidak diubah —</option>
-                                @foreach($options['statuses'] as $status)
-                                    <option value="{{ $status['id'] }}" {{ (string) old('status_id') === (string) $status['id'] ? 'selected' : '' }}>{{ $status['name'] }}</option>
-                                @endforeach
-                            </select>
+                            <x-searchable-select name="status_id" :options="collect($options['statuses'])->map(fn($s) => ['value' => $s['id'], 'label' => $s['name']])" :selected="old('status_id')" placeholder="— Tetap / tidak diubah —" />
                         </div>
 
                         <div class="md:col-span-2">

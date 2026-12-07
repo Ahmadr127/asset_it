@@ -57,6 +57,8 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
     Route::middleware('permission:manage_roles')->group(function () {
         Route::post('roles/{role}/permissions/{permission}/toggle', [RoleController::class, 'togglePermission'])
             ->name('roles.permissions.toggle');
+        Route::put('roles/permissions/sync', [RoleController::class, 'syncPermissions'])
+            ->name('roles.permissions.sync');
         Route::resource('roles', RoleController::class);
     });
 
@@ -85,6 +87,7 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
 
     Route::middleware('permission:master.manage')->group(function () {
         // Rute statis harus didaftarkan sebelum rute dinamis.
+        Route::post('locations/sync', [LocationController::class, 'sync'])->name('locations.sync');
         Route::get('locations/create', [LocationController::class, 'create'])->name('locations.create');
         Route::post('locations', [LocationController::class, 'store'])->name('locations.store');
         Route::get('locations/{location}/edit', [LocationController::class, 'edit'])->name('locations.edit');
@@ -118,6 +121,15 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
             ->name('assets.external');
     });
 
+    Route::middleware('permission:asset.detail')->group(function () {
+        Route::get('assets/{asset}', [AssetController::class, 'show'])->name('assets.show')->whereNumber('asset');
+        Route::get('assets/{asset}/print', [AssetController::class, 'print'])->name('assets.print')->whereNumber('asset');
+    });
+
+    Route::middleware('permission:asset.mine')->group(function () {
+        Route::get('assets/mine', [AssetController::class, 'index'])->name('assets.mine');
+    });
+
     Route::middleware('permission:asset.export')->group(function () {
         Route::get('assets/export.csv', [AssetController::class, 'export'])->name('assets.export');
     });
@@ -128,8 +140,6 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
     });
 
     Route::middleware('permission:asset.view')->group(function () {
-        Route::get('assets/{asset}', [AssetController::class, 'show'])->name('assets.show');
-
         // Riwayat serah terima aset (dibaca dari API assets_rs).
         Route::get('assets/{asset}/handovers', [HandoverController::class, 'index'])->name('assets.handovers.index');
 

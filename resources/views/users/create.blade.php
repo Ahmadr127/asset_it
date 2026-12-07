@@ -3,7 +3,7 @@
 @section('title', 'Tambah Akses Pengguna')
 
 @section('content')
-<div class="max-w-3xl mx-auto">
+<div class="max-w-full mx-auto">
     <x-card>
         <x-slot name="title">Beri Akses Aplikasi</x-slot>
         <x-slot name="subtitle">

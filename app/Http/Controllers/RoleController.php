@@ -72,4 +72,25 @@ class RoleController extends Controller
             'attached' => count($result['attached']) > 0,
         ]);
     }
+
+    /**
+     * Sinkronkan permission seluruh role sekaligus via submit form.
+     */
+    public function syncPermissions(\Illuminate\Http\Request $request)
+    {
+        $data = $request->validate([
+            'permissions' => ['array'],
+            'permissions.*' => ['array'],
+            'permissions.*.*' => ['integer', 'exists:permissions,id'],
+        ]);
+
+        foreach (($data['permissions'] ?? []) as $roleId => $permIds) {
+            $role = Role::find($roleId);
+            if ($role) {
+                $role->permissions()->sync($permIds ?? []);
+            }
+        }
+
+        return redirect()->route('roles.index')->with('success', 'Permission berhasil disimpan.');
+    }
 }

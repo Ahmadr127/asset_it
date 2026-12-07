@@ -9,6 +9,12 @@
         <x-slot name="subtitle">Daftar gedung, lantai, dan ruangan tempat aset ditempatkan</x-slot>
         <x-slot name="actions">
             @if(auth()->user()->hasPermission('master.manage'))
+                <form action="{{ route('locations.sync') }}" method="POST" onsubmit="return confirm('Sinkronkan lokasi dari API?')" class="inline">
+                    @csrf
+                    <button class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-gray-600 border border-gray-300 rounded-md bg-white hover:bg-gray-50">
+                        <i class="bi bi-arrow-repeat"></i> Sinkron API
+                    </button>
+                </form>
                 <a href="{{ route('locations.create') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-white rounded-md bg-sp-primary hover:bg-sp-primary-dark transition-colors">
                     <i class="bi bi-plus-lg"></i> Tambah Lokasi
                 </a>

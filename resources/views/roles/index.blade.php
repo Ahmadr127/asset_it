@@ -51,6 +51,9 @@
                     </button>
                 </x-slot>
 
+                <form action="{{ route('roles.permissions.sync') }}" method="POST">
+                    @csrf
+                    @method('PUT')
                 <div class="overflow-x-auto">
                     <table class="w-full text-sm min-w-max">
                         <thead>
@@ -76,15 +79,11 @@
                                                 class="inline-flex h-6 w-6 items-center justify-center rounded text-gray-400 hover:bg-white hover:text-sp-primary transition-colors">
                                                 <i class="bi bi-pencil text-xs"></i>
                                             </button>
-                                            <form action="{{ route('roles.destroy', $role) }}" method="POST" class="inline"
-                                                onsubmit="return confirm('Yakin ingin menghapus role ini?')">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" title="Hapus role"
-                                                    class="inline-flex h-6 w-6 items-center justify-center rounded text-gray-400 hover:bg-white hover:text-red-600 transition-colors">
-                                                    <i class="bi bi-trash text-xs"></i>
-                                                </button>
-                                            </form>
+                                            <button type="submit" form="del-role-{{ $role->id }}" title="Hapus role"
+                                                class="inline-flex h-6 w-6 items-center justify-center rounded text-gray-400 hover:bg-white hover:text-red-600 transition-colors"
+                                                onclick="return confirm('Yakin ingin menghapus role ini?')">
+                                                <i class="bi bi-trash text-xs"></i>
+                                            </button>
                                         </div>
                                     </th>
                                 @endforeach
@@ -99,15 +98,9 @@
                                     </td>
                                     @foreach($roles as $role)
                                         <td class="px-3 py-2 text-center border-l border-gray-100">
-                                            <button type="button"
-                                                @click="toggle({{ $role->id }}, {{ $permission->id }})"
-                                                :disabled="isSaving({{ $role->id }}, {{ $permission->id }})"
-                                                :aria-pressed="has({{ $role->id }}, {{ $permission->id }}) ? 'true' : 'false'"
-                                                title="{{ $role->display_name }} — {{ $permission->display_name }}"
-                                                class="inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors disabled:opacity-50 disabled:cursor-wait"
-                                                :class="has({{ $role->id }}, {{ $permission->id }}) ? 'bg-sp-primary border-sp-primary text-white hover:bg-sp-primary-dark' : 'bg-white border-gray-300 text-gray-300 hover:border-sp-primary hover:text-sp-primary'">
-                                                <i class="bi bi-check-lg text-sm"></i>
-                                            </button>
+                                            <input type="checkbox" name="permissions[{{ $role->id }}][]" value="{{ $permission->id }}"
+                                                {{ in_array((string)$permission->id, $permissionMatrix[$role->id] ?? []) ? 'checked' : '' }}
+                                                class="h-5 w-5 rounded border-gray-300 text-sp-primary focus:ring-sp-primary/40">
                                         </td>
                                     @endforeach
                                 </tr>
@@ -121,6 +114,20 @@
                         </tbody>
                     </table>
                 </div>
+
+                <div class="flex justify-end px-4 py-3 border-t border-gray-100">
+                    <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white rounded-md bg-green-600 hover:bg-green-700">
+                        <i class="bi bi-save"></i> Simpan Permission
+                    </button>
+                </div>
+                </form>
+
+                @foreach($roles as $role)
+                    <form id="del-role-{{ $role->id }}" action="{{ route('roles.destroy', $role) }}" method="POST" class="hidden">
+                        @csrf
+                        @method('DELETE')
+                    </form>
+                @endforeach
 
                 @if($roles->count() === 0)
                     <div class="px-4 py-8 text-center text-gray-500">

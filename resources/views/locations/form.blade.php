@@ -3,7 +3,7 @@
 @section('title', $location->exists ? 'Edit Lokasi' : 'Tambah Lokasi')
 
 @section('content')
-<div class="max-w-2xl mx-auto">
+<div class="max-w-full mx-auto">
     <x-card>
         <x-slot name="title">{{ $location->exists ? 'Edit Lokasi' : 'Tambah Lokasi' }}</x-slot>
         <x-slot name="subtitle">Lengkapi data lokasi di bawah ini</x-slot>

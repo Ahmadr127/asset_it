@@ -4,7 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', 'Sistem')</title>
+    <title>@yield('title', \App\Models\AppSetting::get('institution_name', config('app.name')))@yield('title_suffix', '')</title>
+    <style>
+        @font-face { font-family: 'Plus Jakarta Sans'; src: url('{{ asset('fonts/Plus_Jakarta_Sans/PlusJakartaSans-VariableFont_wght.ttf') }}') format('truetype'); font-weight: 200 800; font-style: normal; font-display: swap; }
+        @font-face { font-family: 'Plus Jakarta Sans'; src: url('{{ asset('fonts/Plus_Jakarta_Sans/PlusJakartaSans-Italic-VariableFont_wght.ttf') }}') format('truetype'); font-weight: 200 800; font-style: italic; font-display: swap; }
+    </style>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <link rel="icon" type="image/x-icon" href="{{ asset('images/logo.png') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -47,7 +51,7 @@
                 <div class="flex items-center gap-2 overflow-hidden">
                     <img src="{{ asset('images/logo.png') }}" alt="Logo" class="sidebar-brand-logo h-[1.875rem] w-auto object-contain flex-shrink-0">
                     {{-- Use CSS-driven visibility instead of x-show --}}
-                    <span class="sidebar-text sidebar-brand-text truncate">Sistem</span>
+                    <span class="sidebar-text sidebar-brand-text truncate">{{ \App\Models\AppSetting::get('institution_name', config('app.name')) }}</span>
                 </div>
             </div>
 
@@ -101,7 +105,7 @@
                                          class="sidebar-submenu mt-1 space-y-0.5">
                                         @foreach($item['children'] as $child)
                                             @if($canAccess($child))
-                                            <a href="{{ route($child['route']) }}" 
+                                            <a href="{{ route($child['route'], $child['query'] ?? []) }}" 
                                                class="{{ request()->routeIs($child['route_pattern']) ? 'active' : '' }}"
                                                title="{{ $child['label'] }}">
                                                 <i class="bi {{ $child['icon'] }} sidebar-icon"></i>
@@ -113,7 +117,7 @@
                                 </div>
                             @else
                                 <div class="mb-1">
-                                    <a href="{{ route($item['route']) }}" 
+                                    <a href="{{ route($item['route'], $item['query'] ?? []) }}" 
                                        class="sidebar-link {{ request()->routeIs($item['route_pattern'] ?? $item['route']) ? 'active' : '' }}" 
                                        title="{{ $item['label'] }}">
                                         <i class="bi {{ $item['icon'] }} sidebar-icon"></i>
@@ -145,7 +149,7 @@
                         
                         <div class="hidden sm:block">
                             <h2 class="text-xl font-extrabold text-sp-navy">@yield('title', 'Dashboard')</h2>
-                            <p class="text-sm text-gray-500">Sistem</p>
+                            <p class="text-sm text-gray-500">{{ \App\Models\AppSetting::get('institution_name', config('app.name')) }}</p>
                         </div>
                         
                         <!-- Mobile Title -->

@@ -26,6 +26,8 @@ class RolePermissionSeeder extends Seeder
 
             // Aset
             ['name' => 'asset.view', 'display_name' => 'Lihat Aset', 'description' => 'Melihat daftar dan detail aset'],
+            ['name' => 'asset.detail', 'display_name' => 'Detail Aset', 'description' => 'Melihat detail aset'],
+            ['name' => 'asset.mine', 'display_name' => 'Lihat Aset Saya', 'description' => 'Melihat aset yang ditugaskan kepada pengguna'],
             ['name' => 'asset.create', 'display_name' => 'Tambah Aset', 'description' => 'Menambah aset baru'],
             ['name' => 'asset.update', 'display_name' => 'Ubah Aset', 'description' => 'Mengubah data aset'],
             ['name' => 'asset.delete', 'display_name' => 'Hapus Aset', 'description' => 'Menghapus aset'],
@@ -94,7 +96,7 @@ class RolePermissionSeeder extends Seeder
         $all = Permission::pluck('id')->all();
 
         $manager = Permission::whereIn('name', [
-            'view_dashboard', 'master.view', 'asset.view', 'asset.export',
+            'view_dashboard', 'master.view', 'asset.view', 'asset.detail', 'asset.mine', 'asset.export',
             'maintenance.view', 'maintenance.approve',
             'schedule.view', 'followup.view', 'followup.manage',
             'repair.view', 'repair.manage', 'report.view', 'report.export',
@@ -103,7 +105,7 @@ class RolePermissionSeeder extends Seeder
 
         $staff = Permission::whereIn('name', [
             'view_dashboard', 'master.view', 'master.manage',
-            'asset.view', 'asset.create', 'asset.update', 'asset.export', 'asset.import',
+            'asset.view', 'asset.detail', 'asset.mine', 'asset.create', 'asset.update', 'asset.export', 'asset.import',
             'maintenance.view', 'maintenance.create', 'maintenance.update',
             'schedule.view', 'schedule.manage',
             'followup.view', 'followup.manage',
@@ -112,7 +114,7 @@ class RolePermissionSeeder extends Seeder
         ])->pluck('id')->all();
 
         $basicStaff = Permission::whereIn('name', [
-            'view_dashboard', 'master.view', 'asset.view', 'maintenance.view',
+            'view_dashboard', 'master.view', 'asset.view', 'asset.detail', 'asset.mine', 'maintenance.view',
             'schedule.view', 'followup.view', 'repair.view', 'report.view',
         ])->pluck('id')->all();
 

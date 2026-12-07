@@ -3,7 +3,7 @@
 @section('title', 'Pengaturan Sistem')
 
 @section('content')
-<div class="max-w-3xl mx-auto">
+<div class="max-w-full mx-auto">
     <x-card>
         <x-slot name="title">Pengaturan Sistem</x-slot>
         <x-slot name="subtitle">Parameter global untuk jadwal, evaluasi, approval, dan tindak lanjut</x-slot>
@@ -21,17 +21,10 @@
                     <div class="border border-gray-100 rounded-lg p-3">
                         @if($key === 'approval_mode')
                             <label class="block text-sm font-semibold text-sp-navy mb-1">{{ $label }}</label>
-                            <select name="settings[{{ $key }}]" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                                @foreach(['SEMUA' => 'SEMUA — semua maintenance selesai butuh approval', 'KRITIS' => 'KRITIS — hanya kondisi kritis', 'TIDAK' => 'TIDAK — tanpa approval'] as $option => $optionLabel)
-                                    <option value="{{ $option }}" {{ $value === $option ? 'selected' : '' }}>{{ $optionLabel }}</option>
-                                @endforeach
-                            </select>
+                            <x-searchable-select name="settings[{{ $key }}]" :options="collect(['SEMUA' => 'SEMUA — semua maintenance selesai butuh approval', 'KRITIS' => 'KRITIS — hanya kondisi kritis', 'TIDAK' => 'TIDAK — tanpa approval'])->map(fn($l,$o) => ['value' => $o, 'label' => $l])" :selected="$value" placeholder="— Pilih —" />
                         @elseif($key === 'auto_follow_up')
                             <label class="block text-sm font-semibold text-sp-navy mb-1">{{ $label }}</label>
-                            <select name="settings[{{ $key }}]" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                                <option value="1" {{ (string) $value === '1' ? 'selected' : '' }}>Aktif</option>
-                                <option value="0" {{ (string) $value === '0' ? 'selected' : '' }}>Nonaktif</option>
-                            </select>
+                            <x-searchable-select name="settings[{{ $key }}]" :options="[['value' => '1', 'label' => 'Aktif'], ['value' => '0', 'label' => 'Nonaktif']]" :selected="(string) $value" placeholder="— Pilih —" />
                         @else
                             <x-input
                                 :name="'settings['.$key.']'"

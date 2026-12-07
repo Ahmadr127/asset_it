@@ -3,7 +3,7 @@
 @section('title', $deviceType->exists ? 'Edit Jenis Perangkat' : 'Tambah Jenis Perangkat')
 
 @section('content')
-<div class="max-w-2xl mx-auto">
+<div class="max-w-full mx-auto">
     <x-card>
         <x-slot name="title">{{ $deviceType->exists ? 'Edit Jenis Perangkat' : 'Tambah Jenis Perangkat' }}</x-slot>
         <x-slot name="actions">

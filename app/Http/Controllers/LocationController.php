@@ -4,10 +4,36 @@ namespace App\Http\Controllers;
 
 use App\Models\Asset;
 use App\Models\Location;
+use App\Services\Integration\InventoryService;
 use Illuminate\Http\Request;
 
 class LocationController extends Controller
 {
+    public function __construct(protected InventoryService $inventory) {}
+
+    public function sync()
+    {
+        $opts = $this->inventory->options();
+        $locations = $opts['locations'] ?? collect();
+        $count = 0;
+        foreach ($locations as $loc) {
+            $loc = (array) $loc;
+            $name = $loc['name'] ?? $loc['label'] ?? null;
+            if (! $name) continue;
+            Location::updateOrCreate(
+                ['name' => $name],
+                [
+                    'building' => $loc['building'] ?? null,
+                    'floor' => $loc['floor'] ?? null,
+                    'room' => $loc['room'] ?? null,
+                    'is_active' => true,
+                ]
+            );
+            $count++;
+        }
+        return redirect()->route('locations.index')->with('success', "Sinkron lokasi selesai ({$count} data).");
+    }
+
     public function index(Request $request)
     {
         $search = $request->string('search')->toString();

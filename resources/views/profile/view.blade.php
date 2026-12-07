@@ -3,7 +3,7 @@
 @section('title', 'Profil Saya')
 
 @section('content')
-<div class="max-w-4xl mx-auto space-y-4">
+<div class="max-w-full mx-auto space-y-4">
     @if($user->must_change_password)
         <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
             <i class="bi bi-exclamation-triangle"></i>
