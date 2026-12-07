@@ -17,6 +17,13 @@ class OrganizationUnitController extends Controller
 
     public function index(\Illuminate\Http\Request $request)
     {
+        // Sinkron otomatis dari db_user agar unit selalu mengikuti sumber.
+        try {
+            $this->unitService->syncFromDbUser();
+        } catch (\Throwable) {
+            // Jangan blokir halaman bila db_user tidak tersedia.
+        }
+
         $units = $this->unitService->getUnits($request->only(['search', 'type_id', 'parent_id', 'is_active', 'per_page']));
         $types = OrganizationType::orderBy('level')->get();
         $parentUnits = OrganizationUnit::orderBy('name')->get();
