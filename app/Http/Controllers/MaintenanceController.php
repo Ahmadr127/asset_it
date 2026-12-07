@@ -288,6 +288,7 @@ class MaintenanceController extends Controller
             'actions_taken' => ['nullable', 'string'],
             'recommendation' => ['nullable', 'string'],
             'spare_parts_needed' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string'],
             'follow_up_status' => ['nullable', 'string', 'max:40'],
             'follow_up_pic' => ['nullable', 'string', 'max:150'],
             'follow_up_target_date' => ['nullable', 'date'],

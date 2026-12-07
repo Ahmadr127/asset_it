@@ -100,7 +100,6 @@
                     </datalist>
                 </div>
                 <x-input name="vendor" label="Vendor" :value="$asset->vendor" />
-                <x-input name="serial_number" label="Serial Number" :value="$asset->serial_number" />
                 <x-input name="nilai_awal" label="Nilai Awal (Rp)" type="number" step="0.01" :value="$asset->nilai_awal" />
                 <x-input name="efektif_mulai" label="Efektif Mulai" type="date" :value="$asset->efektif_mulai?->format('Y-m-d')" />
                 <x-input name="taksiran_umur" label="Taksiran Umur (tahun)" type="number" :value="$asset->taksiran_umur" />
@@ -131,7 +130,6 @@
                 </div>
 
                 <x-input name="hostname" label="Hostname" :value="$asset->hostname" help="Default mengikuti nama aset" />
-                <x-input name="model" label="Model" :value="$asset->model" />
 
                 @if($types->firstWhere('id', $asset->device_type_id)?->category === 'pc' || ! $asset->exists)
                     <x-input name="processor" label="Prosesor" :value="$asset->processor" />

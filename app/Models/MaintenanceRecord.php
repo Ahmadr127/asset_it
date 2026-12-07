@@ -18,7 +18,7 @@ class MaintenanceRecord extends Model
         'device_type_snapshot', 'brand_model_snapshot', 'pic_name_snapshot',
         'pic_nip_snapshot', 'organization_unit_snapshot', 'location_snapshot',
         'room_snapshot', 'physical_condition', 'final_condition', 'user_complaint',
-        'findings', 'root_cause', 'actions_taken', 'recommendation', 'spare_parts_needed',
+        'findings', 'root_cause', 'actions_taken', 'recommendation', 'spare_parts_needed', 'notes',
         'follow_up_status', 'follow_up_pic', 'follow_up_target_date', 'next_maintenance_date',
         'evaluated_status', 'evaluation_data', 'evaluated_at', 'approval_status',
         'approved_by', 'approved_at', 'approval_notes', 'completed_at', 'created_by', 'updated_by',

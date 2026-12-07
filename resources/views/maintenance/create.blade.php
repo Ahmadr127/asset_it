@@ -18,7 +18,7 @@
             <form method="GET" action="{{ route('maintenance.create') }}" class="grid grid-cols-1 md:grid-cols-4 gap-2 items-end mb-4">
                 <div class="md:col-span-3">
                     <label class="block text-xs font-semibold text-gray-600 mb-1">Pencarian aset (API)</label>
-                    <input type="text" name="q" value="{{ $query }}" placeholder="Kode aset, nama, serial, PIC..."
+                    <input type="text" name="q" value="{{ $query }}" placeholder="Kode aset, nama, PIC..."
                            class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sp-primary/20 focus:border-sp-primary">
                 </div>
                 <button class="px-4 py-2 text-sm font-semibold text-white rounded-md bg-sp-primary hover:bg-sp-primary-dark">

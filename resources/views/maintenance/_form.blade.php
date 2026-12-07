@@ -10,19 +10,21 @@
 
 <x-card>
     <x-slot name="title">{{ $isEdit ? 'Edit Maintenance '.$record->maintenance_no : 'Form Maintenance — '.$asset->asset_code }}</x-slot>
-    <x-slot name="subtitle">{{ $type?->name ?: 'Jenis perangkat belum ditentukan' }} · {{ trim(($asset->brand ?? '').' '.($asset->model ?? '')) }}</x-slot>
+    <x-slot name="subtitle">{{ $type?->name ?: 'Jenis perangkat belum ditentukan' }}</x-slot>
     <x-slot name="actions">
         <a href="{{ $isEdit ? route('maintenance.show', $record) : route('maintenance.index') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-gray-600 border border-gray-300 rounded-md bg-white hover:bg-gray-50">
             <i class="bi bi-arrow-left"></i> Kembali
         </a>
     </x-slot>
 
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm bg-sp-primary/5 border border-sp-primary/10 rounded-lg p-3 mb-4">
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm bg-sp-primary/5 border border-sp-primary/10 rounded-lg p-3 mb-4">
         <div><div class="text-[11px] uppercase font-semibold text-gray-400">Kode Aset</div><div class="font-bold text-sp-navy">{{ $asset->asset_code }}</div></div>
-        <div><div class="text-[11px] uppercase font-semibold text-gray-400">Hostname</div><div>{{ $asset->hostname ?: '—' }}</div></div>
-        <div><div class="text-[11px] uppercase font-semibold text-gray-400">Pengguna</div><div>{{ $asset->pic_name ?: '—' }}</div></div>
-        <div><div class="text-[11px] uppercase font-semibold text-gray-400">Lokasi</div><div>{{ $asset->location_label ?: ($asset->currentLocation?->label() ?: '—') }}</div></div>
+        <div><div class="text-[11px] uppercase font-semibold text-gray-400">Hostname</div><div>{{ $asset->hostname ?: '-' }}</div></div>
+        <div><div class="text-[11px] uppercase font-semibold text-gray-400">Pengguna</div><div>{{ $asset->pic_name ?: '-' }}</div></div>
+        <div><div class="text-[11px] uppercase font-semibold text-gray-400">Unit</div><div>{{ $asset->unit_name ?: ($asset->currentOrganizationUnit?->name ?: '-') }}</div></div>
+        <div><div class="text-[11px] uppercase font-semibold text-gray-400">Lokasi</div><div>{{ $asset->location_label ?: ($asset->currentLocation?->label() ?: '-') }}</div></div>
     </div>
+
 
     <form action="{{ $isEdit ? route('maintenance.update', $record) : route('maintenance.store') }}" method="POST" enctype="multipart/form-data">
         @csrf
@@ -31,7 +33,7 @@
 
         <div class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-4 mb-4">
             <x-input name="maintenance_date" label="Tanggal Maintenance" type="date" :value="$record?->maintenance_date?->format('Y-m-d') ?? now()->toDateString()" :required="true" />
-            <x-input name="check_time" label="Jam Pemeriksaan" type="time" :value="$record?->check_time" />
+            <x-input name="check_time" label="Jam Pemeriksaan" type="time" :value="$record?->check_time ?? now()->format('H:i')" />
             <div class="mb-3">
                 <label class="block text-sm font-semibold text-sp-navy mb-1">Teknisi</label>
                 <select name="technician_user_id" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
@@ -61,11 +63,7 @@
                 @error('device_type_id')
                     <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
                 @enderror
-                <p class="mt-1 text-[11px] text-gray-500">
-                    Jenis disimpan pada profil PM aset, bukan pada master <span class="font-mono">assets_rs</span>.
-                    Mengubah jenis akan memuat ulang form dengan field, checklist, dan threshold yang sesuai;
-                    nilai lama dari jenis sebelumnya dihapus saat disimpan.
-                </p>
+              
             </div>
         </div>
 
@@ -81,7 +79,7 @@
                     <thead class="bg-gray-50">
                         <tr>
                             <th class="px-3 py-2 text-left font-semibold text-gray-600">Item</th>
-                            <th class="px-3 py-2 text-left font-semibold text-gray-600 w-48">Status</th>
+                            <th class="px-3 py-2 text-left font-semibold text-gray-600">Status</th>
                             <th class="px-3 py-2 text-left font-semibold text-gray-600 w-64">Catatan</th>
                         </tr>
                     </thead>
@@ -89,13 +87,13 @@
                         @foreach($checklists as $item)
                             <tr>
                                 <td class="px-3 py-2">{{ $item->name }}</td>
-                                <td class="px-3 py-2">
-                                    <select name="checklist[{{ $item->code }}][status]" class="w-full text-sm px-2 py-1.5 border border-gray-300 rounded-md">
-                                        <option value="">—</option>
-                                        @foreach($checklistStatuses as $status)
-                                            <option value="{{ $status }}" {{ old("checklist.{$item->code}.status", $checklistState[$item->code]['status'] ?? '') === $status ? 'selected' : '' }}>{{ $status }}</option>
-                                        @endforeach
-                                    </select>
+                                                                <td class="px-3 py-2">
+                                    <x-radio-pills
+                                        :name="'checklist['.$item->code.'][status]'"
+                                        :options="$checklistStatuses"
+                                        :selected="old('checklist.'.$item->code.'.status', $checklistState[$item->code]['status'] ?? '')"
+                                        :colors="['Sudah dilakukan' => 'green', 'Tidak diperlukan' => 'gray', 'Belum dilakukan' => 'red']"
+                                    />
                                 </td>
                                 <td class="px-3 py-2">
                                     <input type="text" name="checklist[{{ $item->code }}][notes]" value="{{ old("checklist.{$item->code}.notes", $checklistState[$item->code]['notes'] ?? '') }}" class="w-full text-sm px-2 py-1.5 border border-gray-300 rounded-md">
@@ -127,23 +125,14 @@
                     @endforeach
                 </select>
             </div>
-            @foreach([
-                'user_complaint' => 'Keluhan Pengguna',
-                'findings' => 'Temuan',
-                'root_cause' => 'Akar Masalah',
-                'actions_taken' => 'Tindakan yang Dilakukan',
-                'recommendation' => 'Rekomendasi',
-                'spare_parts_needed' => 'Spare Part Dibutuhkan',
-            ] as $field => $label)
-                <div class="md:col-span-2">
-                    <label class="block text-sm font-semibold text-sp-navy mb-1">{{ $label }}</label>
-                    <textarea name="{{ $field }}" rows="2" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">{{ old($field, $record?->{$field}) }}</textarea>
-                </div>
-            @endforeach
+                        <div class="md:col-span-3 xl:col-span-3">
+                <label class="block text-sm font-semibold text-sp-navy mb-1">Keterangan</label>
+                <textarea name="notes" rows="4" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md" placeholder="Catatan / keterangan hasil pemeriksaan...">{{ old('notes', $record?->notes) }}</textarea>
+            </div>
         </div>
 
         <h4 class="text-sm font-bold text-sp-navy mb-2 mt-4 border-b border-gray-100 pb-1 flex items-center gap-2"><i class="bi bi-arrow-repeat"></i> Tindak Lanjut & Jadwal Berikutnya</h4>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
             <div class="mb-3">
                 <label class="block text-sm font-semibold text-sp-navy mb-1">Status Tindak Lanjut</label>
                 <select name="follow_up_status" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
@@ -153,7 +142,6 @@
                     @endforeach
                 </select>
             </div>
-            <x-input name="follow_up_pic" label="PIC Tindak Lanjut" :value="$record?->follow_up_pic" />
             <x-input name="follow_up_target_date" label="Target Tindak Lanjut" type="date" :value="$record?->follow_up_target_date?->format('Y-m-d')" />
         </div>
 
@@ -161,11 +149,12 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div class="mb-3">
                 <label class="block text-sm font-semibold text-sp-navy mb-1">Kategori Lampiran</label>
-                <select name="attachment_category" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                    <option value="DOKUMEN">Dokumen</option>
-                    <option value="FOTO">Foto</option>
-                    <option value="HASIL_TEST">Hasil Test</option>
-                </select>
+                <x-radio-pills
+                    name="attachment_category"
+                    :options="['DOKUMEN' => 'Dokumen', 'FOTO' => 'Foto', 'HASIL_TEST' => 'Hasil Test']"
+                    :selected="old('attachment_category', 'DOKUMEN')"
+                    :colors="['DOKUMEN' => 'blue', 'FOTO' => 'green', 'HASIL_TEST' => 'amber']"
+                />
             </div>
             <x-input name="attachments[]" label="Unggah Lampiran (maks 10 MB per file)" type="file" multiple />
         </div>

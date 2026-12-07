@@ -145,23 +145,31 @@
         </x-table>
     </x-card>
 
-    <x-card>
-        <x-slot name="title">Temuan & Tindakan</x-slot>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-            @foreach([
-                'user_complaint' => 'Keluhan Pengguna',
-                'findings' => 'Temuan',
-                'root_cause' => 'Akar Masalah',
-                'actions_taken' => 'Tindakan',
-                'recommendation' => 'Rekomendasi',
-                'spare_parts_needed' => 'Spare Part',
-            ] as $field => $label)
-                <div class="border-b border-dashed border-gray-100 pb-2">
-                    <div class="text-[11px] uppercase font-semibold text-gray-400">{{ $label }}</div>
-                    <div>{{ $maintenance->{$field} ?: '—' }}</div>
-                </div>
-            @endforeach
-        </div>
+        <x-card>
+        <x-slot name="title">Keterangan</x-slot>
+        @if($maintenance->notes)
+            <div class="text-sm whitespace-pre-line">{{ $maintenance->notes }}</div>
+        @elseif($maintenance->user_complaint || $maintenance->findings || $maintenance->root_cause || $maintenance->actions_taken || $maintenance->recommendation || $maintenance->spare_parts_needed)
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                @foreach([
+                    'user_complaint' => 'Keluhan Pengguna',
+                    'findings' => 'Temuan',
+                    'root_cause' => 'Akar Masalah',
+                    'actions_taken' => 'Tindakan',
+                    'recommendation' => 'Rekomendasi',
+                    'spare_parts_needed' => 'Spare Part',
+                ] as $field => $label)
+                    @if($maintenance->{$field})
+                        <div class="border-b border-dashed border-gray-100 pb-2">
+                            <div class="text-[11px] uppercase font-semibold text-gray-400">{{ $label }}</div>
+                            <div>{{ $maintenance->{$field} }}</div>
+                        </div>
+                    @endif
+                @endforeach
+            </div>
+        @else
+            <p class="text-sm text-gray-400">Tidak ada keterangan.</p>
+        @endif
     </x-card>
 
     <x-card>

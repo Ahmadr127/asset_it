@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 namespace Database\Seeders;
 
@@ -151,7 +151,7 @@ class PmTemplateSeeder extends Seeder
     }
 
     /**
-     * PC / Laptop / Workstation — paritas `maintenance/form.ejs` pm-it lama.
+     * PC / Laptop / Workstation â€” paritas `maintenance/form.ejs` pm-it lama.
      */
     private function pcMaintenanceTemplates(): void
     {
@@ -159,7 +159,7 @@ class PmTemplateSeeder extends Seeder
             'scope' => 'maintenance', 'category' => 'pc', 'code' => 'cpu',
             'name' => 'Pemeriksaan CPU', 'icon' => 'bi-cpu', 'max_rows' => 1, 'sort_order' => 10,
         ], [
-            ['code' => 'cpu_temp_c', 'label' => 'Suhu CPU', 'input_type' => 'temperature', 'unit' => '°C', 'min' => -10, 'max' => 130, 'is_evaluable' => true, 'threshold_code' => 'cpu_temp_c', 'evaluation_parameter' => 'cpu_temp_c', 'help_text' => 'Isi hasil pengukuran; kosongkan bila sensor tidak terbaca.'],
+            ['code' => 'cpu_temp_c', 'label' => 'Suhu CPU', 'input_type' => 'temperature', 'unit' => 'Â°C', 'min' => -10, 'max' => 130, 'is_evaluable' => true, 'threshold_code' => 'cpu_temp_c', 'evaluation_parameter' => 'cpu_temp_c', 'help_text' => 'Isi hasil pengukuran; kosongkan bila sensor tidak terbaca.'],
             ['code' => 'cpu_load_condition', 'label' => 'Kondisi Beban', 'input_type' => 'select', 'options' => ['Idle', 'Normal', 'Beban Tinggi', 'Tidak Diketahui']],
             ['code' => 'cpu_reading_tool', 'label' => 'Alat Ukur', 'input_type' => 'text', 'help_text' => 'Contoh: HWMonitor, Core Temp'],
             ['code' => 'cpu_unavailable', 'label' => 'Sensor Tidak Dapat Dibaca', 'input_type' => 'boolean', 'help_text' => 'Nilai suhu disimpan kosong, bukan 0.'],
@@ -176,10 +176,10 @@ class PmTemplateSeeder extends Seeder
             ['code' => 'model', 'label' => 'Model', 'input_type' => 'text'],
             ['code' => 'serial_number', 'label' => 'Serial Number', 'input_type' => 'text'],
             ['code' => 'capacity_gb', 'label' => 'Kapasitas', 'input_type' => 'number', 'unit' => 'GB', 'min' => 1, 'max' => 1000000],
-            ['code' => 'storage_temperature_c', 'label' => 'Suhu', 'input_type' => 'temperature', 'unit' => '°C', 'min' => -10, 'max' => 130, 'is_evaluable' => true, 'threshold_code' => 'storage_temperature_c', 'evaluation_parameter' => 'storage_temperature_c'],
+            ['code' => 'storage_temperature_c', 'label' => 'Suhu', 'input_type' => 'temperature', 'unit' => 'Â°C', 'min' => -10, 'max' => 130, 'is_evaluable' => true, 'threshold_code' => 'storage_temperature_c', 'evaluation_parameter' => 'storage_temperature_c'],
             ['code' => 'storage_health_percent', 'label' => 'Health', 'input_type' => 'percent', 'unit' => '%', 'min' => 0, 'max' => 100, 'is_evaluable' => true, 'threshold_code' => 'storage_health_percent', 'evaluation_parameter' => 'storage_health_percent'],
             ['code' => 'storage_used_percent', 'label' => 'Ruang Terpakai', 'input_type' => 'percent', 'unit' => '%', 'min' => 0, 'max' => 100, 'is_evaluable' => true, 'threshold_code' => 'storage_used_percent', 'evaluation_parameter' => 'storage_used_percent'],
-            ['code' => 'smart_status', 'label' => 'Status SMART', 'input_type' => 'select', 'options' => ['Baik', 'Peringatan', 'Kritis', 'Tidak Tersedia']],
+            ['code' => 'smart_status', 'label' => 'Status SMART', 'input_type' => 'radio', 'options' => ['Baik', 'Peringatan', 'Kritis']],
             ['code' => 'storage_reading_tool', 'label' => 'Alat Ukur', 'input_type' => 'text', 'help_text' => 'Contoh: CrystalDiskInfo'],
         ]);
 
@@ -206,7 +206,7 @@ class PmTemplateSeeder extends Seeder
             ['code' => 'print_count', 'label' => 'Total Cetak', 'input_type' => 'number', 'unit' => 'lembar', 'min' => 0],
             ['code' => 'toner_level_percent', 'label' => 'Level Toner / Tinta', 'input_type' => 'percent', 'unit' => '%', 'min' => 0, 'max' => 100, 'is_evaluable' => true, 'threshold_code' => 'toner_level_percent', 'evaluation_parameter' => 'toner_level_percent'],
             ['code' => 'drum_life_percent', 'label' => 'Sisa Umur Drum', 'input_type' => 'percent', 'unit' => '%', 'min' => 0, 'max' => 100, 'is_evaluable' => true, 'threshold_code' => 'drum_life_percent', 'evaluation_parameter' => 'drum_life_percent'],
-            ['code' => 'fuser_temperature_c', 'label' => 'Suhu Fuser', 'input_type' => 'temperature', 'unit' => '°C', 'min' => 0, 'max' => 300],
+            ['code' => 'fuser_temperature_c', 'label' => 'Suhu Fuser', 'input_type' => 'temperature', 'unit' => 'Â°C', 'min' => 0, 'max' => 300],
             ['code' => 'paper_jam_count', 'label' => 'Jumlah Paper Jam', 'input_type' => 'number', 'min' => 0],
             ['code' => 'test_print', 'label' => 'Hasil Test Print', 'input_type' => 'select', 'options' => ['Baik', 'Perhatian', 'Kritis', 'Gagal']],
         ]);
@@ -254,7 +254,7 @@ class PmTemplateSeeder extends Seeder
     }
 
     /**
-     * Checklist perawatan fisik — kode & nama mengikuti `task_definitions` pm-it.
+     * Checklist perawatan fisik â€” kode & nama mengikuti `task_definitions` pm-it.
      * `SEMUA`/`DESKTOP` direpresentasikan lewat kategori `pc`, sedangkan
      * `LAPTOP` memakai `device_type_id` laptop.
      */
@@ -330,7 +330,7 @@ class PmTemplateSeeder extends Seeder
     }
 
     /**
-     * Threshold awal — nilai contoh dari `HardwareThresholdSeeder` pm-it lama.
+     * Threshold awal â€” nilai contoh dari `HardwareThresholdSeeder` pm-it lama.
      * Wajib ditinjau admin sesuai datasheet produsen.
      */
     private function thresholds(): void
@@ -338,17 +338,17 @@ class PmTemplateSeeder extends Seeder
         $laptop = DeviceType::where('code', 'laptop')->first();
 
         $thresholds = [
-            // PC — umum
+            // PC â€” umum
             ['threshold_code' => 'cpu_temp_c', 'category' => 'pc', 'device_type_id' => null, 'warning_value' => 85, 'critical_value' => 95, 'direction' => 'ABOVE', 'reference' => 'Umum; sesuaikan Tjmax prosesor'],
             ['threshold_code' => 'cpu_load_percent', 'category' => 'pc', 'device_type_id' => null, 'warning_value' => 80, 'critical_value' => 95, 'direction' => 'ABOVE', 'reference' => 'Beban CPU tinggi'],
             ['threshold_code' => 'storage_used_percent', 'category' => 'pc', 'device_type_id' => null, 'warning_value' => 85, 'critical_value' => 95, 'direction' => 'ABOVE', 'reference' => 'Kapasitas hampir penuh'],
-            // PC — storage dipisah per tipe media seperti sistem lama
+            // PC â€” storage dipisah per tipe media seperti sistem lama
             // (`SSD_TEMP`/`HDD_TEMP`, `SSD_HEALTH`/`HDD_HEALTH`).
-            ['threshold_code' => 'storage_temperature_c', 'category' => 'pc', 'device_type_id' => null, 'storage_type' => 'SSD', 'warning_value' => 60, 'critical_value' => 70, 'direction' => 'ABOVE', 'reference' => 'SSD SATA umumnya 0–70°C'],
-            ['threshold_code' => 'storage_temperature_c', 'category' => 'pc', 'device_type_id' => null, 'storage_type' => 'HDD', 'warning_value' => 50, 'critical_value' => 55, 'direction' => 'ABOVE', 'reference' => 'HDD umumnya 0/5–60°C'],
-            ['threshold_code' => 'storage_health_percent', 'category' => 'pc', 'device_type_id' => null, 'storage_type' => 'SSD', 'warning_value' => 90, 'critical_value' => 70, 'direction' => 'BELOW', 'reference' => '>90 baik; 70–90 pantau; <70 evaluasi penggantian'],
-            ['threshold_code' => 'storage_health_percent', 'category' => 'pc', 'device_type_id' => null, 'storage_type' => 'HDD', 'warning_value' => 90, 'critical_value' => 70, 'direction' => 'BELOW', 'reference' => '>90 baik; 70–90 pantau; <70 evaluasi penggantian'],
-            ['threshold_code' => 'battery_health_percent', 'category' => 'pc', 'device_type_id' => null, 'storage_type' => null, 'warning_value' => 80, 'critical_value' => 60, 'direction' => 'BELOW', 'reference' => 'Full charge ÷ design capacity'],
+            ['threshold_code' => 'storage_temperature_c', 'category' => 'pc', 'device_type_id' => null, 'storage_type' => 'SSD', 'warning_value' => 60, 'critical_value' => 70, 'direction' => 'ABOVE', 'reference' => 'SSD SATA umumnya 0â€“70Â°C'],
+            ['threshold_code' => 'storage_temperature_c', 'category' => 'pc', 'device_type_id' => null, 'storage_type' => 'HDD', 'warning_value' => 50, 'critical_value' => 55, 'direction' => 'ABOVE', 'reference' => 'HDD umumnya 0/5â€“60Â°C'],
+            ['threshold_code' => 'storage_health_percent', 'category' => 'pc', 'device_type_id' => null, 'storage_type' => 'SSD', 'warning_value' => 90, 'critical_value' => 70, 'direction' => 'BELOW', 'reference' => '>90 baik; 70â€“90 pantau; <70 evaluasi penggantian'],
+            ['threshold_code' => 'storage_health_percent', 'category' => 'pc', 'device_type_id' => null, 'storage_type' => 'HDD', 'warning_value' => 90, 'critical_value' => 70, 'direction' => 'BELOW', 'reference' => '>90 baik; 70â€“90 pantau; <70 evaluasi penggantian'],
+            ['threshold_code' => 'battery_health_percent', 'category' => 'pc', 'device_type_id' => null, 'storage_type' => null, 'warning_value' => 80, 'critical_value' => 60, 'direction' => 'BELOW', 'reference' => 'Full charge Ã· design capacity'],
             // Printer
             ['threshold_code' => 'toner_level_percent', 'category' => 'printer', 'device_type_id' => null, 'warning_value' => 20, 'critical_value' => 10, 'direction' => 'BELOW', 'reference' => 'Toner hampir habis'],
             ['threshold_code' => 'drum_life_percent', 'category' => 'printer', 'device_type_id' => null, 'warning_value' => 20, 'critical_value' => 10, 'direction' => 'BELOW', 'reference' => 'Umur drum hampir habis'],
@@ -359,7 +359,7 @@ class PmTemplateSeeder extends Seeder
             ['threshold_code' => 'roller_life_percent', 'category' => 'scanner', 'device_type_id' => null, 'warning_value' => 20, 'critical_value' => 10, 'direction' => 'BELOW', 'reference' => 'Umur roller hampir habis'],
         ];
 
-        // Laptop berjalan lebih panas — aturan lebih spesifik menang.
+        // Laptop berjalan lebih panas â€” aturan lebih spesifik menang.
         if ($laptop) {
             $thresholds[] = [
                 'threshold_code' => 'cpu_temp_c', 'category' => null, 'device_type_id' => $laptop->id,
@@ -387,3 +387,4 @@ class PmTemplateSeeder extends Seeder
             ->delete();
     }
 }
+

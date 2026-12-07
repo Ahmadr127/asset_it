@@ -91,19 +91,23 @@
         </tbody>
     </table>
 
-    <h2>Temuan & Tindakan</h2>
+        <h2>Keterangan & Tindakan</h2>
     <table>
         <tbody>
-            <tr><th style="width:25%">Kondisi Fisik</th><td>{{ $maintenance->physical_condition ?: '—' }}</td></tr>
-            <tr><th>Kondisi Akhir</th><td>{{ $maintenance->final_condition ?: '—' }}</td></tr>
-            <tr><th>Keluhan Pengguna</th><td>{{ $maintenance->user_complaint ?: '—' }}</td></tr>
-            <tr><th>Temuan</th><td>{{ $maintenance->findings ?: '—' }}</td></tr>
-            <tr><th>Akar Masalah</th><td>{{ $maintenance->root_cause ?: '—' }}</td></tr>
-            <tr><th>Tindakan</th><td>{{ $maintenance->actions_taken ?: '—' }}</td></tr>
-            <tr><th>Rekomendasi</th><td>{{ $maintenance->recommendation ?: '—' }}</td></tr>
-            <tr><th>Spare Part</th><td>{{ $maintenance->spare_parts_needed ?: '—' }}</td></tr>
-            <tr><th>Tindak Lanjut</th><td>{{ $maintenance->follow_up_status ?: '—' }}{{ $maintenance->follow_up_pic ? ' — PIC: '.$maintenance->follow_up_pic : '' }}</td></tr>
-            <tr><th>Jadwal Berikutnya</th><td>{{ $maintenance->next_maintenance_date?->format('d/m/Y') ?: '—' }}</td></tr>
+            <tr><th style="width:25%">Kondisi Fisik</th><td>{{ $maintenance->physical_condition ?: '-' }}</td></tr>
+            <tr><th>Kondisi Akhir</th><td>{{ $maintenance->final_condition ?: '-' }}</td></tr>
+            @if($maintenance->notes)
+                <tr><th>Keterangan</th><td style="white-space: pre-line">{{ $maintenance->notes }}</td></tr>
+            @else
+                <tr><th>Keluhan Pengguna</th><td>{{ $maintenance->user_complaint ?: '-' }}</td></tr>
+                <tr><th>Temuan</th><td>{{ $maintenance->findings ?: '-' }}</td></tr>
+                <tr><th>Akar Masalah</th><td>{{ $maintenance->root_cause ?: '-' }}</td></tr>
+                <tr><th>Tindakan</th><td>{{ $maintenance->actions_taken ?: '-' }}</td></tr>
+                <tr><th>Rekomendasi</th><td>{{ $maintenance->recommendation ?: '-' }}</td></tr>
+                <tr><th>Spare Part</th><td>{{ $maintenance->spare_parts_needed ?: '-' }}</td></tr>
+            @endif
+            <tr><th>Tindak Lanjut</th><td>{{ $maintenance->follow_up_status ?: '-' }}{{ $maintenance->follow_up_pic ? ' - PIC: '.$maintenance->follow_up_pic : '' }}</td></tr>
+            <tr><th>Jadwal Berikutnya</th><td>{{ $maintenance->next_maintenance_date?->format('d/m/Y') ?: '-' }}</td></tr>
         </tbody>
     </table>
 

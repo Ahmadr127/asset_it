@@ -65,9 +65,36 @@
                                             <input type="checkbox" :name="{{ $nameExpr }}" value="1" x-model="row['{{ $field->code }}']" class="rounded text-sp-primary">
                                             Ya
                                         </label>
-                                    @elseif(in_array($field->input_type, ['select', 'radio']))
+                                    @elseif($field->input_type === 'radio')
+                                        @php
+                                            $radioColors = $field->code === 'smart_status'
+                                                ? ['Baik' => 'green', 'Peringatan' => 'amber', 'Kritis' => 'red']
+                                                : [];
+                                            $radioColorMap = [
+                                                'green' => ['hover' => 'hover:border-green-400 hover:text-green-700', 'checked' => 'peer-checked:border-green-600 peer-checked:bg-green-600 peer-checked:text-white', 'ring' => 'peer-focus-visible:ring-green-500/40'],
+                                                'red' => ['hover' => 'hover:border-red-400 hover:text-red-700', 'checked' => 'peer-checked:border-red-600 peer-checked:bg-red-600 peer-checked:text-white', 'ring' => 'peer-focus-visible:ring-red-500/40'],
+                                                'amber' => ['hover' => 'hover:border-amber-400 hover:text-amber-700', 'checked' => 'peer-checked:border-amber-500 peer-checked:bg-amber-500 peer-checked:text-white', 'ring' => 'peer-focus-visible:ring-amber-500/40'],
+                                                'blue' => ['hover' => 'hover:border-blue-400 hover:text-blue-700', 'checked' => 'peer-checked:border-blue-600 peer-checked:bg-blue-600 peer-checked:text-white', 'ring' => 'peer-focus-visible:ring-blue-500/40'],
+                                                'gray' => ['hover' => 'hover:border-gray-400 hover:text-gray-700', 'checked' => 'peer-checked:border-gray-600 peer-checked:bg-gray-600 peer-checked:text-white', 'ring' => 'peer-focus-visible:ring-gray-500/40'],
+                                                'primary' => ['hover' => 'hover:border-sp-primary/50 hover:text-sp-primary', 'checked' => 'peer-checked:border-sp-primary peer-checked:bg-sp-primary peer-checked:text-white', 'ring' => 'peer-focus-visible:ring-sp-primary/40'],
+                                            ];
+                                        @endphp
+                                        <div class="flex flex-nowrap items-center gap-2 pt-1">
+                                            @foreach($field->optionList() as $optionValue => $optionLabel)
+                                                @php $rc = $radioColorMap[$radioColors[$optionValue] ?? $radioColors[$optionLabel] ?? 'primary'] ?? $radioColorMap['primary']; @endphp
+                                                <label class="relative inline-flex cursor-pointer">
+                                                    <input type="radio"
+                                                           :name="{{ $nameExpr }}"
+                                                           value="{{ $optionValue }}"
+                                                           x-model="row['{{ $field->code }}']"
+                                                           class="peer absolute inset-0 h-full w-full cursor-pointer opacity-0">
+                                                    <span class="inline-flex items-center whitespace-nowrap rounded-full border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-500 transition-all duration-200 {{ $rc['hover'] }} {{ $rc['checked'] }} peer-focus-visible:ring-2 {{ $rc['ring'] }} peer-focus-visible:ring-offset-1 select-none">{{ $optionLabel }}</span>
+                                                </label>
+                                            @endforeach
+                                        </div>
+                                    @elseif($field->input_type === 'select')
                                         <select :name="{{ $nameExpr }}" x-model="row['{{ $field->code }}']" class="w-full text-sm px-2 py-1.5 border border-gray-300 rounded-md">
-                                            <option value="">— Pilih —</option>
+                                            <option value="">- Pilih -</option>
                                             @foreach($field->optionList() as $optionValue => $optionLabel)
                                                 <option value="{{ $optionValue }}">{{ $optionLabel }}</option>
                                             @endforeach
@@ -108,9 +135,16 @@
                                 <input type="checkbox" name="values[{{ $group->code }}][0][{{ $field->code }}]" value="1" {{ $value ? 'checked' : '' }} class="rounded text-sp-primary">
                                 Ya
                             </label>
-                        @elseif(in_array($field->input_type, ['select', 'radio']))
+                        @elseif($field->input_type === 'radio')
+                            <x-radio-pills
+                                :name="'values['.$group->code.'][0]['.$field->code.']'"
+                                :options="$field->optionList()"
+                                :selected="$value"
+                                :colors="$field->code === 'smart_status' ? ['Baik' => 'green', 'Peringatan' => 'amber', 'Kritis' => 'red'] : []"
+                            />
+                        @elseif($field->input_type === 'select')
                             <select name="values[{{ $group->code }}][0][{{ $field->code }}]" class="w-full text-sm px-2 py-1.5 border border-gray-300 rounded-md">
-                                <option value="">— Pilih —</option>
+                                <option value="">- Pilih -</option>
                                 @foreach($field->optionList() as $optionValue => $optionLabel)
                                     <option value="{{ $optionValue }}" {{ (string) $value === (string) $optionValue ? 'selected' : '' }}>{{ $optionLabel }}</option>
                                 @endforeach

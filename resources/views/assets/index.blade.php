@@ -142,9 +142,9 @@
                     </td>
                     <td class="px-4 py-2.5">
                         @if($detailUrl)
-                            <a href="{{ $detailUrl }}" class="text-xs font-semibold text-sp-navy hover:underline">{{ $asset->asset_name ?: '—' }}</a>
+                            <a href="{{ $detailUrl }}" class="text-xs font-semibold text-sp-navy hover:underline" title="{{ $asset->asset_name }}">{{ \Illuminate\Support\Str::limit($asset->asset_name ?: '-', 45) }}</a>
                         @else
-                            <span class="text-xs font-semibold text-sp-navy">{{ $asset->asset_name ?: '—' }}</span>
+                            <span class="text-xs font-semibold text-sp-navy" title="{{ $asset->asset_name }}">{{ \Illuminate\Support\Str::limit($asset->asset_name ?: '-', 45) }}</span>
                         @endif
                         @if($asset->brand || $asset->asset_number)
                             <div class="text-[11px] text-gray-400">{{ collect([$asset->brand, $asset->asset_number])->filter()->join(' · ') }}</div>
