@@ -184,9 +184,7 @@ class DirectoryAuthenticator
             return null;
         }
 
-        $query = OrganizationUnit::query();
-
-        $match = $query
+        $match = OrganizationUnit::query()
             ->where(function ($q) use ($name, $code) {
                 if ($name !== '') {
                     $q->whereRaw('LOWER(name) = LOWER(?)', [$name]);
@@ -197,7 +195,28 @@ class DirectoryAuthenticator
             })
             ->first();
 
-        return $match?->id;
+        if ($match) {
+            return $match->id;
+        }
+
+        // Auto-create local unit from db_user source when missing.
+        try {
+            $type = \App\Models\OrganizationType::where('name', 'unit-kerja')->first() ?? \App\Models\OrganizationType::first();
+            if (! $type) {
+                return null;
+            }
+
+            $created = OrganizationUnit::create([
+                'name' => $name !== '' ? $name : $code,
+                'code' => $code !== '' ? $code : strtoupper(str()->slug($name, '_')),
+                'type_id' => $type->id,
+                'is_active' => true,
+            ]);
+
+            return $created->id;
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**
