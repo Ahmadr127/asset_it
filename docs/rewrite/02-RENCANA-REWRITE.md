@@ -1,6 +1,6 @@
-# 02 — Rencana Rewrite `pm-it` → Laravel Starterpack
+# 02 â€” Rencana Rewrite `pm-it` â†’ Laravel Starterpack
 
-> Status: **DIIMPLEMENTASIKAN (fase core + integrasi)** — revisi integrasi `assets_rs` & `db_user`
+> Status: **DIIMPLEMENTASIKAN (fase core + integrasi)** â€” revisi integrasi `assets_rs` & `db_user`
 > Target: `D:\Pemrograman\kerjaan\asset-it\starterpack-laravel`
 > Sumber: `D:\Pemrograman\kerjaan\asset-it\pm-it`
 > Prinsip: **rewrite bersih** (bukan port baris-per-baris), perilaku bisnis tetap, **master aset dari API `assets_rs` dan pengguna dari `db_user`**.
@@ -17,7 +17,7 @@
 
 ## 2. Prinsip arsitektur
 
-- **Controller tipis → Service/FormRequest → Model.** Logika transaksi maintenance ada di `app/Services/Maintenance/`.
+- **Controller tipis â†’ Service/FormRequest â†’ Model.** Logika transaksi maintenance ada di `app/Services/Maintenance/`.
 - **Blade + Tailwind + Alpine** mengikuti starterpack. Tidak memakai Bootstrap.
 - **Metadata-driven maintenance**: definisi field disimpan di database, form dirender dari definisi; admin bisa menambah field tanpa ubah kode.
 - **Snapshot tetap disimpan** pada record maintenance agar riwayat tidak berubah saat aset berpindah.
@@ -43,10 +43,10 @@
 
 | Tabel | Kolom penting | Relasi |
 |---|---|---|
-| `locations` | name, building, floor, room, is_active, deleted_at | — |
-| `device_types` | code, name, icon, has_battery, maintenance_interval_days, is_active, sort_order | — |
+| `locations` | name, building, floor, room, is_active, deleted_at | â€” |
+| `device_types` | code, name, icon, has_battery, maintenance_interval_days, is_active, sort_order | â€” |
 | `assets` | **`external_id` (unik, tautan API)**, asset_code, inventory_number, **asset_name, asset_type, asset_number, po, vendor, nilai_awal, efektif_mulai, taksiran_umur, deskripsi, harus_dicek_fisik**, hostname, **device_type_id (nullable)**, brand, model, serial_number, processor, ram_gb, storage_summary, gpu, operating_system, ip_address, mac_address, location_id, purchase_date, warranty_status, warranty_until, physical_condition, asset_status, attributes JSONB, **api_payload JSONB (snapshot mentah API)**, photo_path, notes, **pic_user_id, pic_name, pic_nip, unit_name, location_label, condition_label, source_updated_at**, current_organization_unit_id, current_location_id, current_health_status, last_maintenance_date, next_maintenance_date, maintenance_interval_days, created_by, updated_by, deleted_at | `device_types`, `locations`, `organization_units` |
-| `asset_assignments` | asset_id, **pic_user_id** (→ `db_user.users`), assignment_role, organization_unit_id, location_id, room, **pic_name_snapshot, pic_nip_snapshot**, organization_unit_snapshot, location_snapshot, start_date, end_date, status, is_current, reason, notes, deleted_at | `assets` |
+| `asset_assignments` | asset_id, **pic_user_id** (â†’ `db_user.users`), assignment_role, organization_unit_id, location_id, room, **pic_name_snapshot, pic_nip_snapshot**, organization_unit_snapshot, location_snapshot, start_date, end_date, status, is_current, reason, notes, deleted_at | `assets` |
 | `asset_movements` | asset_id, movement_type, from_value, to_value, moved_at, reason, moved_by | `assets` |
 | `storage_devices` | asset_id, storage_type, interface, brand, model, serial_number, capacity_gb, is_active, installed_at, removed_at, notes | `assets` |
 
@@ -116,7 +116,7 @@ erDiagram
   maintenance_records ||--o{ spare_part_movements : ""
 ```
 
-### 3.6 Mapping tabel lama → baru
+### 3.6 Mapping tabel lama â†’ baru
 
 | Lama | Baru | Catatan |
 |---|---|---|
@@ -124,35 +124,35 @@ erDiagram
 | `users` | `users` | + kolom keamanan |
 | `departments`, `work_units` | `organization_types`, `organization_units` | hierarki / type |
 | `locations` | `locations` | tetap |
-| `employees` | — | **tidak dibuat**; diganti `db_user.users` (lintas database) |
-| `assets` | `assets` | `device_type` enum → `device_type_id` (**nullable**, D16); + kolom tautan & snapshot API (`external_id`, `pic_*`, `api_payload`, dll.) |
-| `asset_assignments` | `asset_assignments` | `department/work_unit` → `organization_unit_id` |
+| `employees` | â€” | **tidak dibuat**; diganti `db_user.users` (lintas database) |
+| `assets` | `assets` | `device_type` enum â†’ `device_type_id` (**nullable**, D16); + kolom tautan & snapshot API (`external_id`, `pic_*`, `api_payload`, dll.) |
+| `asset_assignments` | `asset_assignments` | `department/work_unit` â†’ `organization_unit_id` |
 | `asset_movements` | `asset_movements` | tetap |
 | `storage_devices` | `storage_devices` | tetap |
 | `task_definitions` | `maintenance_checklist_definitions` | + device_type_id |
 | `maintenance_intervals` | kolom di `device_types` | interval per jenis |
-| `maintenance_records` | `maintenance_records` | kolom CPU/storage/battery dihapus → values |
+| `maintenance_records` | `maintenance_records` | kolom CPU/storage/battery dihapus â†’ values |
 | `maintenance_storage_readings` | `maintenance_value_sets` + values | grup repeatable `storage` |
 | `maintenance_battery_readings` | `maintenance_value_sets` + values | grup `battery` (jika ada) |
 | `maintenance_tasks` | `maintenance_checklist_results` | tetap konsepnya |
 | `maintenance_attachments` | `maintenance_attachments` | tetap |
-| `hardware_thresholds` | `hardware_thresholds` | `parameter` → `threshold_code` + device_type_id |
+| `hardware_thresholds` | `hardware_thresholds` | `parameter` â†’ `threshold_code` + device_type_id |
 | `follow_up_actions` | `follow_up_actions` | tetap |
 | `repair_records` | `repair_records` | tetap |
 | `spare_parts`, `spare_part_movements` | sama | tetap |
 | `app_settings`, `number_sequences` | sama | tetap |
 | `audit_logs` | `activity_logs` | gunakan starterpack |
-| `user_complaints`, `self`, `agent_*`, `demo_registry` | — | tidak dibawa |
+| `user_complaints`, `self`, `agent_*`, `demo_registry` | â€” | tidak dibawa |
 
 ---
 
-## 4. Form maintenance dinamis — cara kerja
+## 4. Form maintenance dinamis â€” cara kerja
 
 1. User memilih **jenis perangkat** (saat buat aset) atau **aset** (saat buat maintenance).
-2. Server memuat `device_types` → `maintenance_field_groups` → `maintenance_field_definitions` (aktif, urut).
+2. Server memuat `device_types` â†’ `maintenance_field_groups` â†’ `maintenance_field_definitions` (aktif, urut).
 3. Blade merender grup:
-   - non-repeatable → satu set input;
-   - repeatable → Alpine `x-for` + tombol tambah/hapus baris, minimal/maksimal dari definisi.
+   - non-repeatable â†’ satu set input;
+   - repeatable â†’ Alpine `x-for` + tombol tambah/hapus baris, minimal/maksimal dari definisi.
 4. Setiap input memakai `name="values[<group_code>][<row_index>][<field_code>]"`.
 5. `MaintenanceRequest` + `DynamicFieldValidator`:
    - validasi tipe (number/date/select), min/max, required_on_complete;
@@ -161,7 +161,7 @@ erDiagram
 6. Simpan ke `maintenance_value_sets` + `maintenance_field_values`.
 7. `MaintenanceEvaluationService` membaca field dengan `is_evaluable=1`, mencari `hardware_thresholds` paling spesifik, menilai, lalu menghitung status terburuk.
 8. Checklist dinamis per jenis (bukan hardcode) disimpan di `maintenance_checklist_results`.
-9. Jika Selesai → update aset, jadwal berikutnya, follow-up otomatis, approval.
+9. Jika Selesai â†’ update aset, jadwal berikutnya, follow-up otomatis, approval.
 10. Cetak/PDF & laporan membaca definisi + nilai sehingga kolomnya mengikuti jenis perangkat.
 
 ### Seed template awal (dapat diubah admin)
@@ -185,7 +185,7 @@ erDiagram
 
 ## 5. Rencana pengerjaan (task list)
 
-### FASE 0 — Perbaikan fondasi & konfigurasi
+### FASE 0 â€” Perbaikan fondasi & konfigurasi
 - [ ] Perbaiki `.env`: `DB_DATABASE=db_asset_it` (sekarang `db_asseta_it`).
 - [ ] Set `APP_NAME`, `APP_LOCALE=id`, `APP_TIMEZONE=Asia/Jakarta`, `APP_URL`.
 - [ ] Tambah library: `phpoffice/phpspreadsheet`, `barryvdh/laravel-dompdf` (fase laporan), `intervention/image` bila perlu.
@@ -193,17 +193,17 @@ erDiagram
 - [ ] Buat seeder admin awal + role/permission PM-IT.
 - [ ] Rapikan `config/menu.php` untuk modul PM-IT.
 
-### FASE 1 — Auth, RBAC, audit, pengaturan
+### FASE 1 â€” Auth, RBAC, audit, pengaturan
 - [ ] Migrasi kolom keamanan `users` (`is_active`, `must_change_password`, lockout, last login).
 - [ ] Ganti password + paksa ganti password.
 - [ ] Middleware `active` (tolak user nonaktif).
-- [ ] Seed permission lengkap (lihat §7) + role ADMIN/MANAGER_IT/IT_STAFF.
+- [ ] Seed permission lengkap (lihat Â§7) + role ADMIN/MANAGER_IT/IT_STAFF.
 - [ ] Halaman role matrix (sudah ada) disesuaikan.
 - [ ] Halaman audit log memakai `activity_logs` (sudah ada) + filter entity/user/tanggal.
 - [ ] `app_settings` + halaman pengaturan sistem.
 - [ ] Ganti nama tampilan, logo, menu.
 
-### FASE 2 — Master data organisasi & pengguna
+### FASE 2 â€” Master data organisasi & pengguna
 - [x] Migrasi `locations`.
 - [x] Seeder organization type: Departemen, Unit Kerja.
 - [x] CRUD lokasi (nama, gedung, lantai, ruangan, aktif).
@@ -213,7 +213,7 @@ erDiagram
 - [x] CRUD departemen/unit memakai `organization_units` starterpack (type + parent).
 - [ ] Ekspor karyawan CSV/XLSX (fase laporan).
 
-### FASE 3 — Master aset & jenis perangkat
+### FASE 3 â€” Master aset & jenis perangkat
 - [x] Migrasi `device_types`, `assets` (+ `external_id`, kolom snapshot API, `attributes JSONB`, `api_payload JSONB`).
 - [x] Seeder jenis: Desktop PC, Laptop, Workstation, Printer, UPS, Scanner, Lainnya.
 - [x] **Daftar aset dari API `assets_rs`** (`GET /assets`) + fallback profil lokal.
@@ -226,12 +226,12 @@ erDiagram
 - [x] **Paritas `/assets` dengan legacy (D17)**: filter `q`/`asset_type_id`/`status_id`/`condition_id`/
       `location_id`/`unit_id`/`pic_user_id`/`pic_status`/`date_from`/`date_to`, `per_page` default 25,
       kolom tabel legacy (tanpa Nilai Awal & Profil PM), detail field master lengkap.
-- [x] **`device_type_id` nullable (D16)** — tidak ditebak dari API, diisi manual admin.
+- [x] **`device_type_id` nullable (D16)** â€” tidak ditebak dari API, diisi manual admin.
 - [x] Ekspor `GET /assets/export.csv` mengikuti filter + audit `export`.
 - [ ] Impor Excel/CSV + template; ekspor XLSX (fase laporan).
 
-### FASE 4 — Maintenance dinamis (inti)
-- [ ] Migrasi seluruh tabel maintenance dinamis (§3.3) + transaksional (§3.4).
+### FASE 4 â€” Maintenance dinamis (inti)
+- [ ] Migrasi seluruh tabel maintenance dinamis (Â§3.3) + transaksional (Â§3.4).
 - [ ] Seeder template PC/laptop/printer/UPS/scanner + checklist + threshold + settings.
 - [ ] Admin UI **Template Maintenance**:
   - [ ] CRUD grup per jenis (repeatable, min/max, urutan).
@@ -251,36 +251,36 @@ erDiagram
 - [ ] Hapus lampiran berizin.
 - [ ] Approval Manager IT.
 
-### FASE 5 — Jadwal, tindak lanjut, perbaikan
+### FASE 5 â€” Jadwal, tindak lanjut, perbaikan
 - [x] CRUD jadwal + tab mendatang/jatuh tempo/terlambat/selesai.
 - [x] Assign teknisi massal; generate jadwal dari aset.
-- [x] Sinkronisasi jadwal ↔ maintenance.
+- [x] Sinkronisasi jadwal â†” maintenance.
 - [x] CRUD follow-up + filter prioritas/status/PIC/terlambat.
 - [x] Catat perbaikan dari follow-up/maintenance.
 - [x] Notifikasi/toast & badge sidebar (jatuh tempo, follow-up terbuka).
 - [x] **Scan QR tidak dibuat** (D7).
 
-### FASE 6 — Spare part
+### FASE 6 â€” Spare part
 - [x] **Tidak dibuat** (D7). Pemakaian spare part tetap dicatat sebagai teks pada maintenance
       (`spare_parts_needed`) dan perbaikan (`component`, `old_part`, `new_part`).
 
-### FASE 7 — Laporan & dashboard
+### FASE 7 â€” Laporan & dashboard
 - [ ] `ReportService` 7 laporan (hasil, ringkasan, per aset, perbaikan, storage, terlambat, penggunaan per unit).
 - [ ] Filter lengkap (tanggal, unit, lokasi, jenis, teknisi, status, kondisi).
 - [ ] Ekspor PDF (header instansi, tanda tangan), Excel, CSV.
 - [ ] Dashboard: total aset per jenis, sudah/belum maintenance, jatuh tempo/terlambat, kondisi baik/perhatian/kritis, grafik bulanan, daftar butuh tindakan.
 - [ ] Filter dashboard.
 
-### FASE 8 — Upload, backup, migrasi data, pengujian
+### FASE 8 â€” Upload, backup, migrasi data, pengujian
 - [ ] Upload aman (validasi MIME/magic bytes, ukuran, nama acak, disk privat, route berizin).
 - [ ] Backup/restore PostgreSQL via UI/CLI (opsional; bisa pakai `pg_dump`).
 - [ ] Migrasi data lama (opsional, dari `pm_asset_old`/dump):
-  - [ ] users/roles → users/roles.
+  - [ ] users/roles â†’ users/roles.
   - [ ] employees/departments/work_units/locations.
   - [ ] assets + storage + assignments.
   - [ ] maintenance records + storage + battery + tasks + attachments.
   - [ ] schedules, follow-ups, repairs, spare parts.
-  - [ ] mapping field PC lama → definisi dinamis.
+  - [ ] mapping field PC lama â†’ definisi dinamis.
 - [ ] Feature test: auth, permission, CRUD aset, form maintenance dinamis, evaluasi, transaksi rollback, jadwal, follow-up, laporan.
 - [ ] Update dokumentasi & panduan instalasi.
 - [ ] Hapus/arsipkan route & view lama yang tidak dipakai.
@@ -291,37 +291,37 @@ erDiagram
 
 ```
 app/
-├── Http/
-│   ├── Controllers/
-│   │   ├── AuthController.php, DashboardController.php
-│   │   ├── DirectoryUserController.php (db_user), LocationController.php
-│   │   ├── AssetController.php (API-backed), AssetStorageController.php, AssetAssignmentController.php
-│   │   ├── DeviceTypeController.php
-│   │   ├── MaintenanceController.php, MaintenanceTemplateController.php
-│   │   ├── MaintenanceScheduleController.php, FollowUpController.php, RepairController.php
-│   │   ├── SettingController.php
-│   │   └── Admin/{UserController,RoleController,AuditController}.php
-│   ├── Middleware/CheckPermission.php, EnsureUserIsActive.php
-│   └── Services/ (starterpack) + ...
-├── Models/
-│   ├── User, Role, Permission, OrganizationType, OrganizationUnit, ActivityLog (starter)
-│   ├── Location, DeviceType, Asset, AssetAssignment, AssetMovement, StorageDevice
-│   ├── MaintenanceFieldGroup, MaintenanceFieldDefinition, MaintenanceValueSet, MaintenanceFieldValue
-│   ├── MaintenanceChecklistDefinition, MaintenanceChecklistResult
-│   ├── MaintenanceRecord, MaintenanceSchedule, MaintenanceAttachment, HardwareThreshold
-│   ├── FollowUpAction, RepairRecord, AppSetting, NumberSequence
-├── Services/
-│   ├── Integration/{AssetsApiClient, AssetsApiException, DbUserService, DirectoryAuthenticator, InventoryService}.php
-│   ├── Maintenance/{MaintenanceService, DynamicFieldService, EvaluationService}.php
-│   └── Report/{ReportService, ExcelExporter, PdfExporter}.php (fase 7)
+â”œâ”€â”€ Http/
+â”‚   â”œâ”€â”€ Controllers/
+â”‚   â”‚   â”œâ”€â”€ AuthController.php, DashboardController.php
+â”‚   â”‚   â”œâ”€â”€ DirectoryUserController.php (db_user), LocationController.php
+â”‚   â”‚   â”œâ”€â”€ AssetController.php (API-backed), AssetStorageController.php, AssetAssignmentController.php
+â”‚   â”‚   â”œâ”€â”€ DeviceTypeController.php
+â”‚   â”‚   â”œâ”€â”€ MaintenanceController.php, MaintenanceTemplateController.php
+â”‚   â”‚   â”œâ”€â”€ MaintenanceScheduleController.php, FollowUpController.php, RepairController.php
+â”‚   â”‚   â”œâ”€â”€ SettingController.php
+â”‚   â”‚   â””â”€â”€ Admin/{UserController,RoleController,AuditController}.php
+â”‚   â”œâ”€â”€ Middleware/CheckPermission.php, EnsureUserIsActive.php
+â”‚   â””â”€â”€ Services/ (starterpack) + ...
+â”œâ”€â”€ Models/
+â”‚   â”œâ”€â”€ User, Role, Permission, OrganizationType, OrganizationUnit, ActivityLog (starter)
+â”‚   â”œâ”€â”€ Location, DeviceType, Asset, AssetAssignment, AssetMovement, StorageDevice
+â”‚   â”œâ”€â”€ MaintenanceFieldGroup, MaintenanceFieldDefinition, MaintenanceValueSet, MaintenanceFieldValue
+â”‚   â”œâ”€â”€ MaintenanceChecklistDefinition, MaintenanceChecklistResult
+â”‚   â”œâ”€â”€ MaintenanceRecord, MaintenanceSchedule, MaintenanceAttachment, HardwareThreshold
+â”‚   â”œâ”€â”€ FollowUpAction, RepairRecord, AppSetting, NumberSequence
+â”œâ”€â”€ Services/
+â”‚   â”œâ”€â”€ Integration/{AssetsApiClient, AssetsApiException, DbUserService, DirectoryAuthenticator, InventoryService}.php
+â”‚   â”œâ”€â”€ Maintenance/{MaintenanceService, DynamicFieldService, EvaluationService}.php
+â”‚   â””â”€â”€ Report/{ReportService, ExcelExporter, PdfExporter}.php (fase 7)
 resources/views/
-├── layouts/app.blade.php (starter, disesuaikan)
-├── dashboard.blade.php
-├── directory-users/, locations/, assets/, device-types/, handovers/, users/
-├── maintenance/{index,create,edit,show,print,_form}.blade.php
-├── maintenance-templates/
-├── schedules/, follow-ups/, repairs/
-└── settings/, activity-logs/
+â”œâ”€â”€ layouts/app.blade.php (starter, disesuaikan)
+â”œâ”€â”€ dashboard.blade.php
+â”œâ”€â”€ directory-users/, locations/, assets/, device-types/, handovers/, users/
+â”œâ”€â”€ maintenance/{index,create,edit,show,print,_form}.blade.php
+â”œâ”€â”€ maintenance-templates/
+â”œâ”€â”€ schedules/, follow-ups/, repairs/
+â””â”€â”€ settings/, activity-logs/
 database/migrations/, database/seeders/
 ```
 
@@ -331,28 +331,28 @@ database/migrations/, database/seeders/
 
 | Permission | Admin | Manager IT | Staff IT |
 |---|:-:|:-:|:-:|
-| `view_dashboard` | ✔ | ✔ | ✔ |
-| `asset.view` / `asset.create` / `asset.update` | ✔ | view | ✔ |
-| `asset.delete` / `asset.import` | ✔ | – | – |
-| `asset.export` | ✔ | ✔ | ✔ |
-| `employee.view` / `employee.manage` | ✔ | view | ✔ |
-| `directory_user.manage` (db_user) | ✔ | – | – |
-| `master.view` / `master.manage` | ✔ | view | view |
-| `maintenance.view` | ✔ | ✔ | ✔ |
-| `maintenance.create` / `maintenance.update` | ✔ | – | ✔ |
-| `maintenance.edit_completed` / `maintenance.delete` | ✔ | – | – |
-| `maintenance.approve` | ✔ | ✔ | – |
-| `attachment.upload` | ✔ | – | ✔ |
-| `schedule.view` / `schedule.manage` | ✔ | ✔ | ✔ |
-| `followup.view` / `followup.manage` | ✔ | ✔ | ✔ |
-| `sparepart.view` / `sparepart.manage` | ✔ | ✔ | ✔ |
-| `report.view` / `report.export` | ✔ | ✔ | ✔ |
-| `threshold.manage` / `settings.manage` | ✔ | – | – |
-| `user.manage` / `role.manage` | ✔ | – | – |
-| `audit.view` | ✔ | ✔ | – |
-| `backup.manage` | ✔ | – | – |
-| `maintenance_template.manage` | ✔ | – | – |
-| `view_activity_logs` (starter) | ✔ | ✔ | – |
+| `view_dashboard` | âœ” | âœ” | âœ” |
+| `asset.view` / `asset.create` / `asset.update` | âœ” | view | âœ” |
+| `asset.delete` / `asset.import` | âœ” | â€“ | â€“ |
+| `asset.export` | âœ” | âœ” | âœ” |
+| `employee.view` / `employee.manage` | âœ” | view | âœ” |
+| `directory_user.manage` (db_user) | âœ” | â€“ | â€“ |
+| `master.view` / `master.manage` | âœ” | view | view |
+| `maintenance.view` | âœ” | âœ” | âœ” |
+| `maintenance.create` / `maintenance.update` | âœ” | â€“ | âœ” |
+| `maintenance.edit_completed` / `maintenance.delete` | âœ” | â€“ | â€“ |
+| `maintenance.approve` | âœ” | âœ” | â€“ |
+| `attachment.upload` | âœ” | â€“ | âœ” |
+| `schedule.view` / `schedule.manage` | âœ” | âœ” | âœ” |
+| `followup.view` / `followup.manage` | âœ” | âœ” | âœ” |
+| `sparepart.view` / `sparepart.manage` | âœ” | âœ” | âœ” |
+| `report.view` / `report.export` | âœ” | âœ” | âœ” |
+| `threshold.manage` / `settings.manage` | âœ” | â€“ | â€“ |
+| `user.manage` / `role.manage` | âœ” | â€“ | â€“ |
+| `audit.view` | âœ” | âœ” | â€“ |
+| `backup.manage` | âœ” | â€“ | â€“ |
+| `maintenance_template.manage` | âœ” | â€“ | â€“ |
+| `view_activity_logs` (starter) | âœ” | âœ” | â€“ |
 
 ---
 
@@ -385,14 +385,14 @@ database/migrations/, database/seeders/
 
 ### 11.1 Alur master aset
 ```
-Browser → AssetController → InventoryService ─┬→ AssetsApiClient → assets_rs (GET/POST/PUT/DELETE /assets)
-                                             └→ tabel `assets` (profil PM: hostname, spesifikasi, kesehatan, jadwal)
+Browser â†’ AssetController â†’ InventoryService â”€â”¬â†’ AssetsApiClient â†’ assets_rs (GET/POST/PUT/DELETE /assets)
+                                             â””â†’ tabel `assets` (profil PM: hostname, spesifikasi, kesehatan, jadwal)
 ```
 - `GET /assets` (list) memakai parameter API legacy: `q`, `asset_type_id`, `status_id`, `condition_id`,
   `location_id`, `pic_user_id`, `unit_id`, `date_from`, `date_to`, `pic_status`, `page`, `per_page`
   (`per_page` default 25, min 5, maks 100).
 - Setiap baris API dipetakan ke objek tampilan (`viewRow`) dan digabung dengan profil PM lokal
-  (kesehatan, jadwal berikutnya) bila profilnya sudah ada. **Profil tidak dibuat otomatis saat list** —
+  (kesehatan, jadwal berikutnya) bila profilnya sudah ada. **Profil tidak dibuat otomatis saat list** â€”
   hanya dibaca, agar 3.826 aset tidak menghasilkan ribuan baris lokal.
 - Snapshot mentah API disimpan di `assets.api_payload` (jsonb) saat profil dibuat/disegarkan, sehingga
   field yang tidak punya kolom sendiri (`kode`, `umur`, `handover_terakhir`, `asset_type_id`, dll.)
@@ -404,12 +404,12 @@ Browser → AssetController → InventoryService ─┬→ AssetsApiClient → a
   menampilkan langkah "Tentukan Jenis Perangkat" (select kosong, tanpa default); pilihan disimpan ke
   profil lokal (`assets.device_type_id` + `has_battery`) saat maintenance disimpan. Field/checklist/
   threshold dinamis dirender berdasarkan jenis tersebut.
-- Ekspor `GET /assets/export.csv` menarik seluruh halaman (maks 100×100) dengan filter yang sama.
+- Ekspor `GET /assets/export.csv` menarik seluruh halaman (maks 100Ã—100) dengan filter yang sama.
 
 ### 11.2 Alur pengguna/PIC
 ```
-Browser → DirectoryUserController → DbUserService → PostgreSQL `db_user` (users, units)
-                                              └→ AssetsApiClient->syncUsers() (best effort)
+Browser â†’ DirectoryUserController â†’ DbUserService â†’ PostgreSQL `db_user` (users, units)
+                                              â””â†’ AssetsApiClient->syncUsers() (best effort)
 ```
 - Field form: `nama_lengkap`, `nip`, `username`, `email`, `unit_id`, `password`, `password_confirmation`.
 - Validasi unik: `username`, `email`, `nip` (kecuali dirinya saat update).
@@ -419,24 +419,24 @@ Browser → DirectoryUserController → DbUserService → PostgreSQL `db_user` (
 
 ### 11.2a Alur serah terima (handover)
 ```
-Browser → HandoverController → InventoryService ─┬→ AssetsApiClient → POST /assets/{id}/handovers
-                                                │                    GET  /assets/{id}/handovers
-                                                │                    GET  /handover-options
-                                                └→ refresh snapshot PIC profil lokal
-Browser → GET /handovers/{id}/attachment → AssetsApiClient (Bearer) → stream ke browser
+Browser â†’ HandoverController â†’ InventoryService â”€â”¬â†’ AssetsApiClient â†’ POST /assets/{id}/handovers
+                                                â”‚                    GET  /assets/{id}/handovers
+                                                â”‚                    GET  /handover-options
+                                                â””â†’ refresh snapshot PIC profil lokal
+Browser â†’ GET /handovers/{id}/attachment â†’ AssetsApiClient (Basic Auth) â†’ stream ke browser
 ```
 - Form: `to_user_id` (wajib, dari `db_user`), `handover_date` (wajib), `location_id`, `condition_id`,
-  `status_id`, `notes`, `attachment` (PDF/JPG/PNG ≤5 MB).
+  `status_id`, `notes`, `attachment` (PDF/JPG/PNG â‰¤5 MB).
 - Lampiran dikirim sebagai multipart; tanpa lampiran dikirim sebagai JSON (sama seperti pm-it lama).
 - Riwayat dibaca per halaman dari API; nomor dokumen diambil dari `data.document_number`.
-- Unduhan lampiran selalu lewat server agar `ASSETS_API_TOKEN` tidak terekspos.
+- Unduhan lampiran selalu lewat server agar kredensial API tidak terekspos.
 - Aset tanpa `external_id` (profil lokal/demo) tidak dapat membuat serah terima.
 - Setiap serah terima dicatat ke `activity_logs` (event `handover`).
 
 ### 11.3 Ketahanan (resilience)
 | Kondisi | Perilaku |
 |---|---|
-| `ASSETS_API_TOKEN` kosong | Daftar memakai profil lokal, banner peringatan |
+| `ASSETS_API_USERNAME` / `ASSETS_API_PASSWORD` kosong | Daftar memakai profil lokal, banner peringatan |
 | API timeout / 5xx | Fallback profil lokal + banner error, bukan HTTP 500 |
 | `db_user` tidak tersedia | Halaman *Pengguna & Unit* menampilkan pesan konfigurasi; dropdown PIC kosong; login memakai salinan hash lokal |
 | Lampiran serah terima gagal diambil | HTTP 404/502 dengan pesan API, halaman lain tetap normal |
@@ -445,17 +445,17 @@ Browser → GET /handovers/{id}/attachment → AssetsApiClient (Bearer) → stre
 
 ### 11.5 Alur autentikasi (kredensial `db_user`)
 ```
-Browser → POST /login (login, password)
-   → DirectoryAuthenticator::attempt()
-        ├→ DbUserService::findForLogin()   → db_user.users (username/email, case-insensitive)
-        ├→ DbUserService::verifyPassword() → Hash::check(hash db_user)
-        ├→ resolveProfile()                → users lokal (db_user_id / adopsi akun lama)
-        │     └→ bila belum ada & DB_USER_AUTO_PROVISION=true → provision(role default)
-        ├→ cek is_active + isLocked (profil lokal)
-        └→ salin identitas + hash ke profil lokal, reset failed_attempts, catat last_login_at
+Browser â†’ POST /login (login, password)
+   â†’ DirectoryAuthenticator::attempt()
+        â”œâ†’ DbUserService::findForLogin()   â†’ db_user.users (username/email, case-insensitive)
+        â”œâ†’ DbUserService::verifyPassword() â†’ Hash::check(hash db_user)
+        â”œâ†’ resolveProfile()                â†’ users lokal (db_user_id / adopsi akun lama)
+        â”‚     â””â†’ bila belum ada & DB_USER_AUTO_PROVISION=true â†’ provision(role default)
+        â”œâ†’ cek is_active + isLocked (profil lokal)
+        â””â†’ salin identitas + hash ke profil lokal, reset failed_attempts, catat last_login_at
 ```
 - `/users` = **manajemen akses**, bukan manajemen kredensial: pilih user `db_user`, tetapkan role, aktif/nonaktif.
-- `/profile` ganti password → `DbUserService::changePassword()` (tulis ke `db_user`) + salinan hash lokal.
+- `/profile` ganti password â†’ `DbUserService::changePassword()` (tulis ke `db_user`) + salinan hash lokal.
 - Bila `db_user` mati, login jatuh ke `fallbackAttempt()` memakai salinan hash terakhir di `users`.
 - Seeder `DatabaseSeeder` menautkan `admin` ke `db_user` #1 (password `rsazra`).
 
@@ -465,18 +465,18 @@ Browser → POST /login (login, password)
 - Diuji manual (smoke GET, sesi login nyata):
   - filter `/assets`: tanpa filter 3.826 baris; `q=KIEV` 17; `asset_type_id=5` 1.655; `status_id=8` 1;
     `condition_id=1` 605; `location_id=48` 4; `pic_status=unlinked` 1.215; `date_from`/`date_to` 901;
-  - `per_page=25` → 25 baris, `per_page=50` → 50 baris;
-  - detail aset, form edit, form create, riwayat serah terima → HTTP 200;
-  - `GET /assets/export.csv?status_id=8` → CSV 1 baris data + header, audit `export` tercatat;
+  - `per_page=25` â†’ 25 baris, `per_page=50` â†’ 50 baris;
+  - detail aset, form edit, form create, riwayat serah terima â†’ HTTP 200;
+  - `GET /assets/export.csv?status_id=8` â†’ CSV 1 baris data + header, audit `export` tercatat;
   - aset hasil `ensureProfile` baru memiliki `device_type_id = NULL` dan `api_payload` lengkap.
   - maintenance: `/maintenance/create` (picker) 200; `?asset_id=4` menampilkan langkah
     "Tentukan Jenis Perangkat" tanpa preselect; `?asset_id=4&device_type_id=2` menampilkan grup
     CPU + Storage + Baterai + checklist legacy (termasuk `CHARGER`); `?asset_id=1&device_type_id=1`
     menampilkan CPU + Storage tanpa grup baterai; `/maintenance/1/edit` menampilkan select jenis.
   - simpan + selesaikan record Laptop: `device_type_snapshot=Laptop`, `assets.device_type_id` terisi,
-    `has_battery=1`, evaluasi `cpu_temp_c` 92 → PERHATIAN (ambang laptop 90/98),
-    `storage_health_percent` SSD 65 → KRITIS (ambang 90/70), HDD 95 → BAIK,
-    `battery_health_percent` 55 → KRITIS, `next_maintenance_date` = tanggal + interval.
+    `has_battery=1`, evaluasi `cpu_temp_c` 92 â†’ PERHATIAN (ambang laptop 90/98),
+    `storage_health_percent` SSD 65 â†’ KRITIS (ambang 90/70), HDD 95 â†’ BAIK,
+    `battery_health_percent` 55 â†’ KRITIS, `next_maintenance_date` = tanggal + interval.
 - **Tidak** diuji otomatis: `POST`/`PUT`/`DELETE` ke API produksi (sesuai instruksi D13).
 
 ---
@@ -486,7 +486,7 @@ Browser → POST /login (login, password)
 | Risiko | Mitigasi |
 |---|---|
 | Desain EAV terlalu kompleks / query lambat | index `(value_set_id, field_code)`, `(maintenance_record_id)`, `(field_definition_id)`; cache definisi; hindari query N+1 |
-| Data lama tidak cocok dengan model baru | migrasi bertahap + script mapping field PC lama → definisi; validasi jumlah baris |
+| Data lama tidak cocok dengan model baru | migrasi bertahap + script mapping field PC lama â†’ definisi; validasi jumlah baris |
 | Field dinamis membingungkan user | template awal yang rapi, help text, dependency, preview form |
 | Laporan dinamis sulit | laporan inti memakai kolom umum + detail dinamis per record; ekspor mengikuti definisi |
 | PDF/Excel belum ada | tambah library di Fase 0/7 |
@@ -501,14 +501,14 @@ Browser → POST /login (login, password)
 
 ## 13. Urutan eksekusi (aktual)
 
-1. Fase 0 + 1 (fondasi, auth, RBAC, settings) — selesai.
-2. Fase 2 + 3 (master data, aset API-backed, pengguna `db_user`) — selesai.
-3. Fase 4 (maintenance dinamis) — selesai.
-4. Fase 5 (jadwal, follow-up, perbaikan) — selesai.
-5. Fase 6 (spare part) — tidak dibuat (D7).
-6. Fase 7 (laporan, dashboard lanjutan) — berikutnya.
-7. Fase 8 (backup, pengujian, dokumentasi) — sebagian.
-8. Revisi paritas `/assets` + jenis perangkat opsional (D16, D17) — selesai:
+1. Fase 0 + 1 (fondasi, auth, RBAC, settings) â€” selesai.
+2. Fase 2 + 3 (master data, aset API-backed, pengguna `db_user`) â€” selesai.
+3. Fase 4 (maintenance dinamis) â€” selesai.
+4. Fase 5 (jadwal, follow-up, perbaikan) â€” selesai.
+5. Fase 6 (spare part) â€” tidak dibuat (D7).
+6. Fase 7 (laporan, dashboard lanjutan) â€” berikutnya.
+7. Fase 8 (backup, pengujian, dokumentasi) â€” sebagian.
+8. Revisi paritas `/assets` + jenis perangkat opsional (D16, D17) â€” selesai:
    - migrasi `device_type_id` nullable + `api_payload` (jsonb);
    - tebakan jenis perangkat dihapus, profil lama dibersihkan;
    - filter legacy lengkap + `per_page` 25;
@@ -518,4 +518,4 @@ Browser → POST /login (login, password)
 9. Sisa pekerjaan teknis: rapikan `pint` pada file lama starterpack, perbaiki
    `tests/Feature/ExampleTest.php` (kini `/` redirect ke `/login`), lanjut Fase 7.
 
-> **Catatan:** keputusan ada di `03-KEPUTUSAN-FITUR.md`; integrasi `assets_rs` & `db_user` mengikuti D11–D17.
+> **Catatan:** keputusan ada di `03-KEPUTUSAN-FITUR.md`; integrasi `assets_rs` & `db_user` mengikuti D11â€“D17.

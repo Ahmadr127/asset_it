@@ -16,20 +16,27 @@ class AssetsApiClient
 {
     private string $baseUrl;
 
-    private string $token;
+    private string $username;
+
+    private string $password;
 
     private int $timeout;
 
-    public function __construct(?string $baseUrl = null, ?string $token = null, ?int $timeout = null)
-    {
+    public function __construct(
+        ?string $baseUrl = null,
+        ?string $username = null,
+        ?string $password = null,
+        ?int $timeout = null
+    ) {
         $this->baseUrl = rtrim($baseUrl ?? (string) config('services.assets_api.url'), '/');
-        $this->token = $token ?? (string) config('services.assets_api.token');
+        $this->username = $username ?? (string) config('services.assets_api.username');
+        $this->password = $password ?? (string) config('services.assets_api.password');
         $this->timeout = $timeout ?? (int) config('services.assets_api.timeout', 10);
     }
 
     public function isConfigured(): bool
     {
-        return $this->token !== '';
+        return $this->username !== '' && $this->password !== '';
     }
 
     public function webUrl(): string
@@ -100,20 +107,20 @@ class AssetsApiClient
     }
 
     /**
-     * Ambil lampiran serah terima (biner) memakai Bearer token yang sama.
+     * Ambil lampiran serah terima (biner) memakai Basic Auth yang sama.
      *
      * @return array{contents: string, content_type: string, filename: ?string}
      */
     public function downloadHandoverAttachment(int|string $handoverId): array
     {
         if (! $this->isConfigured()) {
-            throw new AssetsApiException('Token API assets_rs belum diisi (ASSETS_API_TOKEN).', 503);
+            throw new AssetsApiException('Username/password API assets_rs belum diisi (ASSETS_API_USERNAME / ASSETS_API_PASSWORD).', 503);
         }
 
         $url = $this->baseUrl.'/handovers/'.rawurlencode((string) $handoverId).'/attachment';
 
         try {
-            $response = Http::withToken($this->token)
+            $response = Http::withBasicAuth($this->username, $this->password)
                 ->timeout($this->timeout)
                 ->withHeaders(['Accept' => '*/*'])
                 ->get($url);
@@ -169,13 +176,13 @@ class AssetsApiClient
     private function request(string $method, string $path, array $options = []): array
     {
         if (! $this->isConfigured()) {
-            throw new AssetsApiException('Token API assets_rs belum diisi (ASSETS_API_TOKEN).', 503);
+            throw new AssetsApiException('Username/password API assets_rs belum diisi (ASSETS_API_USERNAME / ASSETS_API_PASSWORD).', 503);
         }
 
         $url = $this->baseUrl.$path;
 
         try {
-            $response = Http::withToken($this->token)
+            $response = Http::withBasicAuth($this->username, $this->password)
                 ->timeout($this->timeout)
                 ->acceptJson()
                 ->send($method, $url, $options);

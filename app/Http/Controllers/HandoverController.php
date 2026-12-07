@@ -9,7 +9,7 @@ use App\Services\Integration\InventoryService;
 use Illuminate\Http\Request;
 
 /**
- * Serah terima aset (handover) — data resmi disimpan di API assets_rs.
+ * Serah terima aset (handover) â€” data resmi disimpan di API assets_rs.
  *
  * Alur mengikuti pm-it lama: form memilih PIC baru dari `db_user`, lalu
  * `POST /assets/{id}/handovers` ke API. Riwayat dan lampiran dibaca dari API
@@ -110,7 +110,7 @@ class HandoverController extends Controller
     }
 
     /**
-     * Unduh lampiran serah terima melalui proxy agar Bearer token tetap di server.
+     * Unduh lampiran serah terima melalui proxy agar kredensial API tetap di server.
      */
     public function attachment(int|string $handover)
     {

@@ -50,7 +50,8 @@ return [
     // API master aset (aplikasi assets_rs).
     'assets_api' => [
         'url' => rtrim((string) env('ASSETS_API_URL', 'http://127.0.0.1:8000/api'), '/'),
-        'token' => env('ASSETS_API_TOKEN', ''),
+        'username' => env('ASSETS_API_USERNAME', ''),
+        'password' => env('ASSETS_API_PASSWORD', ''),
         // Env memakai milidetik (kompatibel dengan pm-it lama); Laravel memakai detik.
         'timeout' => max(1, (int) ceil(((int) env('ASSETS_API_TIMEOUT', 10000)) / 1000)),
         'web_url' => rtrim((string) env('ASSETS_WEB_URL', 'http://127.0.0.1:8000'), '/'),

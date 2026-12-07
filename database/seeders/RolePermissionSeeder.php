@@ -81,6 +81,10 @@ class RolePermissionSeeder extends Seeder
                 'display_name' => 'Staff IT',
                 'description' => 'Mengelola aset, maintenance, jadwal, dan tindak lanjut',
             ],
+            'STAFF' => [
+                'display_name' => 'Staff',
+                'description' => 'Akses dasar untuk staf (lihat data)',
+            ],
         ];
 
         foreach ($roles as $name => $attributes) {
@@ -107,9 +111,15 @@ class RolePermissionSeeder extends Seeder
             'report.view', 'report.export',
         ])->pluck('id')->all();
 
+        $basicStaff = Permission::whereIn('name', [
+            'view_dashboard', 'master.view', 'asset.view', 'maintenance.view',
+            'schedule.view', 'followup.view', 'repair.view', 'report.view',
+        ])->pluck('id')->all();
+
         Role::where('name', 'ADMIN')->first()->permissions()->sync($all);
         Role::where('name', 'MANAGER_IT')->first()->permissions()->sync($manager);
         Role::where('name', 'IT_STAFF')->first()->permissions()->sync($staff);
+        Role::where('name', 'STAFF')->first()->permissions()->sync($basicStaff);
 
         // Bersihkan role bawaan starterpack yang tidak dipakai.
         $legacy = Role::whereIn('name', ['admin', 'user'])->get();

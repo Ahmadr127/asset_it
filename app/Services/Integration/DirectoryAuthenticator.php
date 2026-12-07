@@ -2,6 +2,7 @@
 
 namespace App\Services\Integration;
 
+use App\Models\OrganizationUnit;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
@@ -126,7 +127,7 @@ class DirectoryAuthenticator
      */
     public function provision(object $directoryUser, ?int $roleId = null, bool $isActive = true): User
     {
-        $roleName = (string) config('services.db_user.default_role', 'IT_STAFF');
+        $roleName = (string) config('services.db_user.default_role', 'STAFF');
         $role = $roleId ? Role::find($roleId) : Role::where('name', $roleName)->first();
 
         if (! $role) {
@@ -141,6 +142,7 @@ class DirectoryAuthenticator
             'email' => $directoryUser->email,
             'password' => $directoryUser->password ?? Hash::make(str()->random(32)),
             'role_id' => $role->id,
+            'organization_unit_id' => $this->resolveOrganizationUnitId($directoryUser),
             'is_active' => $isActive,
             'must_change_password' => false,
         ]);
@@ -158,11 +160,44 @@ class DirectoryAuthenticator
             'email' => $directoryUser->email,
         ];
 
+        $organizationUnitId = $this->resolveOrganizationUnitId($directoryUser);
+        if ($organizationUnitId !== null) {
+            $attributes['organization_unit_id'] = $organizationUnitId;
+        }
+
         if (! empty($directoryUser->password)) {
             $attributes['password'] = $directoryUser->password;
         }
 
         $user->forceFill($attributes)->save();
+    }
+
+    /**
+     * Petakan unit db_user ke OrganizationUnit lokal (best effort).
+     */
+    private function resolveOrganizationUnitId(object $directoryUser): ?int
+    {
+        $name = trim((string) ($directoryUser->nama_unit ?? ''));
+        $code = trim((string) ($directoryUser->kode_unit ?? ''));
+
+        if ($name === '' && $code === '') {
+            return null;
+        }
+
+        $query = OrganizationUnit::query();
+
+        $match = $query
+            ->where(function ($q) use ($name, $code) {
+                if ($name !== '') {
+                    $q->whereRaw('LOWER(name) = LOWER(?)', [$name]);
+                }
+                if ($code !== '') {
+                    $q->orWhereRaw('LOWER(code) = LOWER(?)', [$code]);
+                }
+            })
+            ->first();
+
+        return $match?->id;
     }
 
     /**

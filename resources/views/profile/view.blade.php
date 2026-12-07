@@ -40,10 +40,10 @@
                     </span>
                 </dd>
             </div>
-            <div>
+                          <div>
                 <dt class="text-[11px] font-semibold uppercase text-gray-400">Unit Organisasi</dt>
-                <dd>{{ $user->organizationUnit?->name ?: '—' }}</dd>
-            </div>
+                <dd>{{ $user->organizationUnit?->name ?: ($directoryUnitName ?? '-') }}</dd>
+              </div>
             <div>
                 <dt class="text-[11px] font-semibold uppercase text-gray-400">Login Terakhir</dt>
                 <dd>{{ $user->last_login_at?->format('d/m/Y H:i') ?: '—' }}</dd>

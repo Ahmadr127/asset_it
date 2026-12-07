@@ -2,13 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Integration\DbUserService;
 use App\Services\Integration\DirectoryAuthenticator;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 class ProfileController extends Controller
 {
-    public function __construct(private readonly DirectoryAuthenticator $authenticator) {}
+    public function __construct(
+        private readonly DirectoryAuthenticator $authenticator,
+        private readonly DbUserService $dbUsers,
+    ) {}
 
     /**
      * Display the current user's profile.
@@ -16,8 +20,18 @@ class ProfileController extends Controller
     public function index()
     {
         $user = auth()->user()->load('role', 'organizationUnit');
+        $directoryUnitName = null;
 
-        return view('profile.view', compact('user'));
+        if (! $user->organizationUnit && $user->db_user_id && $this->dbUsers->isAvailable()) {
+            try {
+                $directoryUser = $this->dbUsers->find($user->db_user_id);
+                $directoryUnitName = $directoryUser->nama_unit ?? null;
+            } catch (\Throwable) {
+                $directoryUnitName = null;
+            }
+        }
+
+        return view('profile.view', compact('user', 'directoryUnitName'));
     }
 
     /**

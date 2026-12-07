@@ -233,11 +233,20 @@
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     
     <script src="{{ asset('js/chart.umd.min.js') }}"></script>
-    <script src="{{ asset('js/toast.js') }}"></script>
+    <script src="{{ asset('js/toast.js') }}?v={{ filemtime(public_path('js/toast.js')) }}"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function(){
             @if(session('success'))
                 window.Toast && Toast.success(@json(session('success')));
+            @endif
+            @if(session('status'))
+                window.Toast && Toast.status(@json(session('status')));
+            @endif
+            @if(session('info'))
+                window.Toast && Toast.info(@json(session('info')));
+            @endif
+            @if(session('warning'))
+                window.Toast && Toast.warning(@json(session('warning')));
             @endif
             @if(session('error'))
                 window.Toast && Toast.error(@json(session('error')));
