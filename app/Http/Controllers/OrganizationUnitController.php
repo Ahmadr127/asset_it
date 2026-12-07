@@ -10,10 +10,16 @@ use App\Http\Services\OrganizationUnitService;
 use App\Models\OrganizationType;
 use App\Models\OrganizationUnit;
 use App\Models\User;
+use App\Services\Integration\DbUserService;
+use App\Services\Integration\DirectoryAuthenticator;
 
 class OrganizationUnitController extends Controller
 {
-    public function __construct(protected OrganizationUnitService $unitService) {}
+    public function __construct(
+        protected OrganizationUnitService $unitService,
+        protected DbUserService $dbUsers,
+        protected DirectoryAuthenticator $authenticator,
+    ) {}
 
     public function index(\Illuminate\Http\Request $request)
     {
@@ -47,12 +53,33 @@ class OrganizationUnitController extends Controller
     {
         $organizationUnit->load(['type', 'parent', 'head', 'members', 'children.type']);
 
-        $availableUsers = User::whereNull('organization_unit_id')
-            ->orWhere('organization_unit_id', '!=', $organizationUnit->id)
-            ->orderBy('name')
-            ->get();
+        // Sumber user = db_user (master). Resolve ke profil lokal agar head_id (FK ke users) tetap valid.
+        $dbUsers = [];
+        try {
+            $dbUsers = $this->dbUsers->isAvailable() ? $this->dbUsers->allUsers() : collect();
+        } catch (\Throwable) {
+            $dbUsers = collect();
+        }
 
-        $allUsers = User::orderBy('name')->get();
+        $resolved = collect();
+        foreach ($dbUsers as $du) {
+            try {
+                $profile = $this->authenticator->resolveProfile($du);
+                if ($profile) {
+                    $resolved->push($profile);
+                }
+            } catch (\Throwable) {
+                // skip user yang gagal resolve
+            }
+        }
+
+        // Fallback ke users lokal bila db_user tidak tersedia.
+        if ($resolved->isEmpty()) {
+            $resolved = User::orderBy('name')->get();
+        }
+
+        $allUsers = $resolved->sortBy('name')->values();
+        $availableUsers = $allUsers->filter(fn ($u) => $u->organization_unit_id === null || $u->organization_unit_id !== $organizationUnit->id)->values();
 
         return view('organization-units.show', compact('organizationUnit', 'availableUsers', 'allUsers'));
     }

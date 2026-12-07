@@ -83,23 +83,5 @@
         </x-table>
     </x-card>
 
-    @if(auth()->user()->hasPermission('master.manage'))
-    <x-card>
-        <x-slot name="title">Unit Kerja (db_user.units)</x-slot>
-        <x-slot name="subtitle">{{ $units->count() }} unit</x-slot>
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
-            @foreach($units as $unit)
-                <div class="flex items-center justify-between border border-gray-200 rounded-md px-3 py-2 text-sm">
-                    <div>
-                        <div class="font-semibold text-gray-700">{{ $unit->nama_unit }}</div>
-                        <div class="text-[11px] text-gray-400 font-mono">{{ $unit->kode_unit }}</div>
-                    </div>
-                    <span class="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{{ $unit->user_count ?? 0 }} user · {{ $unit->status_unit }}</span>
-                </div>
-            @endforeach
-            @if($units->isEmpty())<p class="text-xs text-gray-400">Belum ada unit.</p>@endif
-        </div>
-    </x-card>
-    @endif
 </div>
 @endsection

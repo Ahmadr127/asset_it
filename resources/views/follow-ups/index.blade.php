@@ -40,7 +40,7 @@
             @foreach($followUps as $followUp)
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-2.5">
-                        <div class="font-semibold text-sp-navy">{{ $followUp->title }}</div>
+                        <a href="{{ route('follow-ups.show', $followUp) }}" class="font-semibold text-sp-navy hover:underline">{{ $followUp->title }}</a>
                         @if($followUp->is_auto_generated)<span class="text-[10px] uppercase text-gray-400">otomatis</span>@endif
                     </td>
                     <td class="px-4 py-2.5 text-xs">{{ $followUp->asset?->asset_code ?: '—' }}</td>
@@ -84,27 +84,5 @@
         </x-table>
     </x-card>
 
-    @if(auth()->user()->hasPermission('followup.manage'))
-        <x-card>
-            <x-slot name="title">Tambah Tindak Lanjut</x-slot>
-            <form action="{{ route('follow-ups.store') }}" method="POST" class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-                @csrf
-                <div class="md:col-span-2"><label class="block text-xs font-semibold text-gray-600 mb-1">Judul</label><input name="title" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md" required></div>
-                <div><label class="block text-xs font-semibold text-gray-600 mb-1">Aset</label>
-                    <select name="asset_id" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                        <option value="">—</option>
-                        @foreach($assets as $asset)<option value="{{ $asset->id }}">{{ $asset->asset_code }}</option>@endforeach
-                    </select>
-                </div>
-                <div><label class="block text-xs font-semibold text-gray-600 mb-1">Prioritas</label>
-                    <select name="priority" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">@foreach($priorities as $priority)<option value="{{ $priority }}">{{ $priority }}</option>@endforeach</select>
-                </div>
-                <div><label class="block text-xs font-semibold text-gray-600 mb-1">PIC</label><input name="pic_name" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md"></div>
-                <div><label class="block text-xs font-semibold text-gray-600 mb-1">Target</label><input type="date" name="target_date" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md"></div>
-                <div class="md:col-span-2"><label class="block text-xs font-semibold text-gray-600 mb-1">Deskripsi</label><input name="description" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md"></div>
-                <button class="px-4 py-2 text-sm font-semibold text-white rounded-md bg-sp-primary hover:bg-sp-primary-dark">Simpan</button>
-            </form>
-        </x-card>
-    @endif
 </div>
 @endsection

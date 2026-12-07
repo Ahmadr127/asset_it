@@ -193,8 +193,6 @@
                 </div>
             </div>
 
-            <h4 class="text-sm font-bold text-sp-navy mb-2 border-b border-gray-100 pb-1">Spesifikasi Tambahan per Jenis</h4>
-            <x-dynamic-fields :groups="$groups" :values="$values" />
 
             <div class="flex justify-end gap-2 mt-4 pt-3 border-t border-gray-100">
                 <a href="{{ $asset->exists ? route('assets.show', $asset) : route('assets.index') }}" class="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-300 rounded-md bg-white hover:bg-gray-50">Batal</a>

@@ -170,7 +170,11 @@ class MaintenanceService
             ]);
 
             $this->createNextSchedule($asset, $record, $nextDate, $user);
-            $this->maybeCreateFollowUp($record, $asset, $status, $nextDate, $user);
+            if ($status === EvaluationService::BAIK) {
+                FollowUpAction::where('maintenance_record_id', $record->id)->where('is_auto_generated', true)->delete();
+            } else {
+                $this->maybeCreateFollowUp($record, $asset, $status, $nextDate, $user);
+            }
 
             AssetMovement::create([
                 'asset_id' => $asset->id,

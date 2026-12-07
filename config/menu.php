@@ -31,13 +31,6 @@ return [
                 'permission' => 'master.view',
             ],
             [
-                'label' => 'Pengguna & Unit',
-                'icon' => 'bi-people-fill',
-                'route' => 'directory-users.index',
-                'route_pattern' => 'directory-users.*',
-                'permission' => 'master.view',
-            ],
-            [
                 'label' => 'Lokasi',
                 'icon' => 'bi-geo-alt-fill',
                 'route' => 'locations.index',
@@ -71,13 +64,6 @@ return [
                 'permission' => 'followup.view',
             ],
             [
-                'label' => 'Perbaikan',
-                'icon' => 'bi-wrench-adjustable',
-                'route' => 'repairs.index',
-                'route_pattern' => 'repairs.*',
-                'permission' => 'repair.view',
-            ],
-            [
                 'label' => 'Template Maintenance',
                 'icon' => 'bi-sliders',
                 'route' => 'maintenance-templates.index',
@@ -90,17 +76,10 @@ return [
         'title' => 'Organisasi & Pengaturan',
         'menus' => [
             [
-                'label' => 'Pengguna & Akses',
+                'label' => 'Hak Akses',
                 'icon' => 'bi-person-fill-gear',
-                'permissions' => ['manage_users', 'manage_roles'],
+                'permissions' => ['manage_roles'],
                 'children' => [
-                    [
-                        'label' => 'Users',
-                        'icon' => 'bi-person-fill-gear',
-                        'route' => 'users.index',
-                        'route_pattern' => 'users.*',
-                        'permission' => 'manage_users',
-                    ],
                     [
                         'label' => 'Roles',
                         'icon' => 'bi-person-fill-check',
@@ -144,6 +123,13 @@ return [
                 'route' => 'activity-logs.index',
                 'route_pattern' => 'activity-logs.*',
                 'permission' => 'view_activity_logs',
+            ],
+            [
+                'label' => 'Pengguna & Unit',
+                'icon' => 'bi-people-fill',
+                'route' => 'directory-users.index',
+                'route_pattern' => 'directory-users.*',
+                'permission' => 'master.view',
             ],
         ],
     ],

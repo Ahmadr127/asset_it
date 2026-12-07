@@ -60,6 +60,18 @@ class FollowUpController extends Controller
         return back()->with('success', 'Tindak lanjut berhasil diperbarui.');
     }
 
+    public function show(FollowUpAction $followUp)
+    {
+        $followUp->load(['asset.deviceType', 'pic', 'record', 'repairs.technician', 'repairs.asset']);
+
+        return view('follow-ups.show', [
+            'followUp' => $followUp,
+            'assets' => Asset::orderBy('asset_code')->get(),
+            'technicians' => User::where('is_active', true)->orderBy('name')->get(),
+            'repairTypes' => ['Perbaikan', 'Penggantian', 'Upgrade', 'Preventif'],
+        ]);
+    }
+
     public function destroy(FollowUpAction $followUp)
     {
         $followUp->delete();

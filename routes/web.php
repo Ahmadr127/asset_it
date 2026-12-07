@@ -43,7 +43,9 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
 
     // ===== Pengguna & Akses =====
     Route::middleware('permission:manage_users')->group(function () {
-        Route::resource('users', UserController::class);
+        Route::get('users', fn () => redirect()->route('directory-users.index'));
+        Route::get('users/{user}', fn () => redirect()->route('directory-users.index'));
+        Route::resource('users', UserController::class)->except(['index', 'show']);
     });
 
     Route::middleware('permission:view_activity_logs')->group(function () {
@@ -64,11 +66,12 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
 
     Route::middleware('permission:manage_organization_units')->group(function () {
         Route::post('organization-units/sync', [OrganizationUnitController::class, 'sync'])->name('organization-units.sync');
-        Route::resource('organization-units', OrganizationUnitController::class);
+        Route::get('organization-units', [OrganizationUnitController::class, 'index'])->name('organization-units.index');
+        Route::get('organization-units/{organization_unit}', [OrganizationUnitController::class, 'show'])->name('organization-units.show');
         Route::post('organization-units/{organization_unit}/members', [OrganizationUnitController::class, 'addMember'])
             ->name('organization-units.add-member');
         Route::delete('organization-units/{organization_unit}/members/{user}', [OrganizationUnitController::class, 'removeMember'])
-            ->name('organization-units.remove-member');
+            ->name('organization-units.removeMember');
         Route::patch('organization-units/{organization_unit}/head', [OrganizationUnitController::class, 'updateHead'])
             ->name('organization-units.update-head');
     });
@@ -222,6 +225,7 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
     // ===== Tindak Lanjut =====
     Route::middleware('permission:followup.view')->group(function () {
         Route::get('follow-ups', [FollowUpController::class, 'index'])->name('follow-ups.index');
+        Route::get('follow-ups/{followUp}', [FollowUpController::class, 'show'])->name('follow-ups.show');
     });
 
     Route::middleware('permission:followup.manage')->group(function () {

@@ -14,14 +14,35 @@ class MaintenanceScheduleController extends Controller
     public function index(Request $request)
     {
         $tab = $request->input('tab', 'upcoming');
+        $view = $request->input('view', 'list');
+        $month = $request->input('month', now()->format('Y-m'));
 
-        $schedules = MaintenanceSchedule::with(['asset.deviceType', 'technician'])
+        $base = MaintenanceSchedule::with(['asset.deviceType', 'technician'])
+            ->when($request->filled('technician_user_id'), fn ($q) => $q->where('technician_user_id', $request->input('technician_user_id')));
+
+        if ($view === 'calendar') {
+            $start = \Carbon\Carbon::parse($month.'-01')->startOfMonth();
+            $end = $start->copy()->endOfMonth();
+            $schedules = $base->whereBetween('scheduled_date', [$start, $end])->orderBy('scheduled_date')->get();
+            return view('schedules.index', [
+                'schedules' => $schedules,
+                'tab' => $tab,
+                'view' => $view,
+                'month' => $month,
+                'calendarStart' => $start,
+                'types' => \App\Models\DeviceType::where('is_active', true)->orderBy('sort_order')->get(),
+                'assets' => Asset::orderBy('asset_code')->get(),
+                'technicians' => User::where('is_active', true)->orderBy('name')->get(),
+                'statuses' => self::STATUSES,
+            ]);
+        }
+
+        $schedules = $base
             ->when($tab === 'upcoming', fn ($q) => $q->whereIn('status', ['Terjadwal', 'Dalam Proses'])->whereDate('scheduled_date', '>=', today()))
             ->when($tab === 'due', fn ($q) => $q->whereIn('status', ['Terjadwal', 'Dalam Proses'])->whereDate('scheduled_date', '<=', today()->addDays((int) \App\Models\AppSetting::get('due_soon_days', 14))))
             ->when($tab === 'late', fn ($q) => $q->whereIn('status', ['Terjadwal', 'Dalam Proses', 'Ditunda'])->whereDate('scheduled_date', '<', today()))
             ->when($tab === 'done', fn ($q) => $q->where('status', 'Selesai'))
             ->when($tab === 'all', fn ($q) => $q)
-            ->when($request->filled('technician_user_id'), fn ($q) => $q->where('technician_user_id', $request->input('technician_user_id')))
             ->orderBy('scheduled_date')
             ->paginate((int) $request->input('per_page', 10))
             ->withQueryString();
@@ -29,6 +50,8 @@ class MaintenanceScheduleController extends Controller
         return view('schedules.index', [
             'schedules' => $schedules,
             'tab' => $tab,
+            'view' => $view,
+            'month' => $month,
             'types' => \App\Models\DeviceType::where('is_active', true)->orderBy('sort_order')->get(),
             'assets' => Asset::orderBy('asset_code')->get(),
             'technicians' => User::where('is_active', true)->orderBy('name')->get(),

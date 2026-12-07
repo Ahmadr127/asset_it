@@ -24,9 +24,6 @@
                             <i class="bi bi-arrow-repeat"></i> Sinkron db_user
                         </button>
                     </form>
-                    <a href="{{ route('organization-units.create') }}" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded">
-                        Tambah Unit
-                    </a>
                 </div>
             </div>
         </div>
@@ -138,14 +135,6 @@
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
                             <a href="{{ route('organization-units.show', $unit) }}" class="text-green-600 hover:text-green-900 mr-3">Detail</a>
-                            <a href="{{ route('organization-units.edit', $unit) }}" class="text-indigo-600 hover:text-indigo-900 mr-3">Edit</a>
-                            <form action="{{ route('organization-units.destroy', $unit) }}" method="POST" class="inline">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="text-red-600 hover:text-red-900" onclick="return confirm('Yakin ingin menghapus unit ini?')">
-                                    Hapus
-                                </button>
-                            </form>
                         </td>
                     </tr>
                     @empty

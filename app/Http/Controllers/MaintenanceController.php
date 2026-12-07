@@ -225,11 +225,22 @@ class MaintenanceController extends Controller
         $values = $this->fields->loadMaintenanceValues($maintenance);
         $groups = $this->fields->groupsFor('maintenance', $maintenance->asset);
 
+        // Manager IT diambil dari kepala unit kerja (organization unit) aset, jika ada.
+        $managerName = $maintenance->approver?->name;
+        if (! $managerName && $maintenance->asset?->currentOrganizationUnit?->head) {
+            $managerName = $maintenance->asset->currentOrganizationUnit->head->name;
+        }
+        if (! $managerName && $maintenance->organization_unit_snapshot) {
+            $orgUnit = \App\Models\OrganizationUnit::where('name', $maintenance->organization_unit_snapshot)->first();
+            $managerName = $orgUnit?->head?->name;
+        }
+
         return view('maintenance.print', [
             'maintenance' => $maintenance,
             'values' => $values,
             'groups' => $groups,
             'institution' => AppSetting::get('institution_name', config('app.name')),
+            'managerName' => $managerName,
         ]);
     }
 
@@ -277,7 +288,7 @@ class MaintenanceController extends Controller
             // tidak menyediakannya dan sistem tidak boleh menebak.
             'device_type_id' => ['required', 'exists:device_types,id'],
             'maintenance_date' => ['required', 'date'],
-            'check_time' => ['nullable', 'date_format:H:i'],
+            'check_time' => ['nullable', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
             'technician_user_id' => ['nullable', 'exists:users,id'],
             'status' => ['required', 'in:Draft,Selesai'],
             'physical_condition' => ['nullable', 'in:'.implode(',', self::PHYSICAL_CONDITIONS)],
