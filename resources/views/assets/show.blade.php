@@ -134,7 +134,7 @@
     </x-card>
 
     <div class="flex flex-wrap gap-1 border-b border-gray-200">
-        @foreach(['ringkasan' => 'Penugasan', 'serah' => 'Serah Terima', 'storage' => 'Storage', 'maintenance' => 'Maintenance', 'jadwal' => 'Jadwal', 'tindak' => 'Tindak Lanjut'] as $key => $label)
+        @foreach(['ringkasan' => 'Penugasan', 'serah' => 'Serah Terima', 'storage' => 'Storage', 'maintenance' => 'Maintenance', 'plan' => 'Plan', 'tindak' => 'Tindak Lanjut'] as $key => $label)
             <button @click="tab = '{{ $key }}'" :class="tab === '{{ $key }}' ? 'border-sp-primary text-sp-primary' : 'border-transparent text-gray-500 hover:text-sp-navy'" class="px-4 py-2 text-sm font-semibold border-b-2 -mb-px">
                 {{ $label }}
             </button>
@@ -342,17 +342,16 @@
         </x-card>
     </div>
 
-    <div x-show="tab === 'jadwal'">
+    <div x-show="tab === 'plan'">
         <x-card padding="false">
-            <x-slot name="title">Jadwal Maintenance</x-slot>
-            <x-table :columns="['Tanggal', 'Teknisi', 'Status', 'Sumber', 'Catatan']" empty="Tidak ada jadwal aktif.">
-                @foreach($asset->schedules as $schedule)
+            <x-slot name="title">Plan Maintenance</x-slot>
+            <x-table :columns="['Tanggal', 'Status', 'Sumber', 'Catatan']" empty="Tidak ada plan aktif.">
+                @foreach($asset->plans as $plan)
                     <tr>
-                        <td class="px-4 py-2.5 text-xs">{{ $schedule->scheduled_date->format('d/m/Y') }}</td>
-                        <td class="px-4 py-2.5">{{ $schedule->technician?->name ?: '—' }}</td>
-                        <td class="px-4 py-2.5">{{ $schedule->status }}</td>
-                        <td class="px-4 py-2.5 text-xs">{{ $schedule->source }}</td>
-                        <td class="px-4 py-2.5 text-xs">{{ $schedule->notes ?: '—' }}</td>
+                        <td class="px-4 py-2.5 text-xs">{{ $plan->planned_date?->format('d/m/Y') ?? '—' }}</td>
+                        <td class="px-4 py-2.5">{{ $plan->status }}</td>
+                        <td class="px-4 py-2.5 text-xs">{{ $plan->source }}</td>
+                        <td class="px-4 py-2.5 text-xs">{{ $plan->notes ?: '—' }}</td>
                     </tr>
                 @endforeach
             </x-table>

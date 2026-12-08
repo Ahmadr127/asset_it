@@ -8,7 +8,7 @@ use App\Models\AssetMovement;
 use App\Models\FollowUpAction;
 use App\Models\MaintenanceChecklistDefinition;
 use App\Models\MaintenanceRecord;
-use App\Models\MaintenanceSchedule;
+use App\Models\MaintenancePlan;
 use App\Models\NumberSequence;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -131,6 +131,13 @@ class MaintenanceService
     public function complete(MaintenanceRecord $record, User $user): MaintenanceRecord
     {
         return DB::transaction(function () use ($record, $user) {
+            // Idempoten: record yang sudah final tidak diproses ulang. Tanpa guard
+            // ini, memanggil ulang endpoint complete (atau simpan ulang record
+            // Selesai) akan menggandakan follow-up, AssetMovement, dan plan.
+            if ($record->completed_at !== null) {
+                return $record->fresh();
+            }
+
             $record->unsetRelation('asset');
             $record->loadMissing(['asset.deviceType', 'valueSets.values']);
             $this->assertRequiredFields($record);
@@ -150,19 +157,10 @@ class MaintenanceService
             $nextDate = $record->maintenance_date->copy()->addDays($interval);
             $record->update(['next_maintenance_date' => $nextDate->toDateString()]);
 
-            // Tutup hanya jadwal aktif pada bulan maintenance ini. Jadwal
-            // bulan lain (mis. rencana bulan depan) tidak ikut ditutup.
             $monthStart = $record->maintenance_date->copy()->startOfMonth()->toDateString();
             $monthEnd = $record->maintenance_date->copy()->endOfMonth()->toDateString();
 
-            MaintenanceSchedule::query()
-                ->where('asset_id', $asset->id)
-                ->whereIn('status', ['Terjadwal', 'Dalam Proses', 'Ditunda'])
-                ->whereBetween('scheduled_date', [$monthStart, $monthEnd])
-                ->update([
-                    'status' => 'Selesai',
-                    'maintenance_record_id' => $record->id,
-                ]);
+            $this->syncPlan($record, $asset, $monthStart, $monthEnd, $user);
 
             $previousHealth = $asset->current_health_status;
 
@@ -194,6 +192,79 @@ class MaintenanceService
         });
     }
 
+    /**
+     * Satukan plan dengan record hasil maintenance (satu sumber kebenaran).
+     *
+     * Aturan, berurutan:
+     *  1. Record yang sudah menunjuk plan (`plan_id`) → plan itu yang ditutup.
+     *  2. Ada tepat SATU plan aktif aset di periode tanggal maintenance → tutup itu.
+     *  3. Lebih dari satu kandidat (ambigu) → JANGAN menebak dan JANGAN buat
+     *     plan baru; record dibiarkan tanpa plan sampai plan ganda dirapikan.
+     *  4. Tidak ada kandidat → buat plan `Selesai` bertanggal maintenance.
+     *
+     * `plan_id` pada record dan `maintenance_record_id` pada plan selalu diisi
+     * bersamaan agar kedua arah tautan konsisten.
+     */
+    private function syncPlan(
+        MaintenanceRecord $record,
+        Asset $asset,
+        string $monthStart,
+        string $monthEnd,
+        User $user,
+    ): void {
+        $plan = null;
+
+        if ($record->plan_id) {
+            $plan = MaintenancePlan::find($record->plan_id);
+        }
+
+        if (! $plan) {
+            $candidates = MaintenancePlan::query()
+                ->where('asset_id', $asset->id)
+                ->whereIn('status', MaintenancePlan::ACTIVE_STATUSES)
+                ->where(function ($q) use ($monthStart, $monthEnd) {
+                    $q->whereBetween('planned_date', [$monthStart, $monthEnd])
+                        ->orWhereNull('planned_date');
+                })
+                ->get();
+
+            if ($candidates->count() === 1) {
+                $plan = $candidates->first();
+            } elseif ($candidates->count() > 1) {
+                // Ambigu: lebih dari satu plan aktif di periode ini. Jangan
+                // menebak DAN jangan membuat plan baru — plan baru justru
+                // menambah baris kembar untuk aset yang sama. Biarkan record
+                // tanpa plan; admin membereskan plan gandanya lebih dulu.
+                return;
+            }
+        }
+
+        if (! $plan) {
+            $plan = MaintenancePlan::create([
+                'asset_id' => $asset->id,
+                'planned_date' => $record->maintenance_date->toDateString(),
+                'status' => 'Selesai',
+                'source' => 'MAINTENANCE',
+                'maintenance_record_id' => $record->id,
+                'notes' => 'Dibuat otomatis dari maintenance '.$record->maintenance_no,
+                'created_by' => $user->id,
+                'updated_by' => $user->id,
+            ]);
+        } else {
+            $plan->update([
+                'status' => 'Selesai',
+                'maintenance_record_id' => $record->id,
+                'planned_date' => $plan->planned_date ?: $record->maintenance_date->toDateString(),
+                'updated_by' => $user->id,
+            ]);
+        }
+
+        // Jaga tautan arah sebaliknya tetap sinkron.
+        if ((int) $record->plan_id !== (int) $plan->id) {
+            $record->update(['plan_id' => $plan->id]);
+        }
+    }
+
     public function approve(MaintenanceRecord $record, User $user, ?string $notes = null): MaintenanceRecord
     {
         $record->update([
@@ -221,7 +292,7 @@ class MaintenanceService
     {
         return [
             'asset_id' => $data['asset_id'] ?? $record?->asset_id,
-            'schedule_id' => $data['schedule_id'] ?? $record?->schedule_id,
+            'plan_id' => $data['plan_id'] ?? $record?->plan_id,
             'maintenance_date' => $data['maintenance_date'] ?? $record?->maintenance_date?->toDateString(),
             'check_time' => $data['check_time'] ?? null,
             'technician_user_id' => $data['technician_user_id'] ?? $user->id,

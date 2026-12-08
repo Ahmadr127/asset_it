@@ -27,7 +27,7 @@
 
     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
         @foreach($stats as $stat)
-            @php $canOpen = isset($stat['route']) && $user->hasPermission(str_starts_with($stat['route'], 'assets') ? 'asset.view' : (str_starts_with($stat['route'], 'maintenance') ? 'maintenance.view' : (str_starts_with($stat['route'], 'schedules') ? 'schedule.view' : 'followup.view'))); @endphp
+            @php $canOpen = isset($stat['route']) && $user->hasPermission(str_starts_with($stat['route'], 'assets') ? 'asset.view' : (str_starts_with($stat['route'], 'maintenance') ? 'maintenance.view' : (str_starts_with($stat['route'], 'plans') ? 'plan.view' : 'followup.view'))); @endphp
             @if($canOpen)
                 <a href="{{ route($stat['route']) }}" class="block rounded-lg focus:outline-none focus:ring-2 focus:ring-sp-primary/30">
                     <x-stats :label="$stat['label']" :value="$stat['value']" :icon="$stat['icon']" :color="$stat['color']" />
@@ -45,7 +45,14 @@
                     type="bar"
                     :labels="$chartLabels"
                     :datasets="[[
-                        'label' => 'Maintenance Selesai',
+                        'label' => 'Target',
+                        'data' => $chartTargets,
+                        'backgroundColor' => 'rgba(156, 163, 175, 0.5)',
+                        'borderColor' => '#9ca3af',
+                        'borderWidth' => 1,
+                        'borderRadius' => 4,
+                    ], [
+                        'label' => 'Realisasi',
                         'data' => $chartData,
                         'backgroundColor' => 'rgba(0, 119, 116, 0.65)',
                         'borderColor' => '#007774',
@@ -100,29 +107,28 @@
 
     <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <x-card padding="false">
-            <x-slot name="title">Jadwal Terdekat</x-slot>
+            <x-slot name="title">Rencana Terdekat</x-slot>
             <x-slot name="actions">
-                @if($user->hasPermission('schedule.view'))
-                    <a href="{{ route('schedules.index') }}" class="text-xs font-semibold text-sp-primary hover:underline">Lihat semua</a>
+                @if($user->hasPermission('plan.view'))
+                    <a href="{{ route('plans.index') }}" class="text-xs font-semibold text-sp-primary hover:underline">Lihat semua</a>
                 @endif
             </x-slot>
-            <x-table :columns="['Tanggal', 'Aset', 'Pengguna', 'Teknisi', 'Status']" empty="Tidak ada jadwal mendatang.">
-                @foreach($upcoming as $schedule)
+            <x-table :columns="['Tanggal', 'Aset', 'Pengguna', 'Status']" empty="Tidak ada plan mendatang.">
+                @foreach($upcoming as $plan)
                     <tr class="hover:bg-gray-50">
                         <td class="px-4 py-2.5 text-xs">
-                            <span class="{{ $schedule->scheduled_date->isPast() ? 'text-red-600 font-semibold' : '' }}">{{ $schedule->scheduled_date->format('d/m/Y') }}</span>
+                            <span class="{{ $plan->planned_date->isPast() ? 'text-red-600 font-semibold' : '' }}">{{ $plan->planned_date->format('d/m/Y') }}</span>
                         </td>
                         <td class="px-4 py-2.5">
                             @if($user->hasPermission('asset.view'))
-                                <a href="{{ route('assets.show', $schedule->asset) }}" class="font-semibold text-sp-navy hover:underline">{{ $schedule->asset?->asset_code }}</a>
+                                <a href="{{ route('assets.show', $plan->asset) }}" class="font-semibold text-sp-navy hover:underline">{{ $plan->asset?->asset_code }}</a>
                             @else
-                                {{ $schedule->asset?->asset_code }}
+                                {{ $plan->asset?->asset_code }}
                             @endif
-                            <div class="text-[11px] text-gray-400">{{ $schedule->asset?->deviceType?->name }}</div>
+                            <div class="text-[11px] text-gray-400">{{ $plan->asset?->deviceType?->name }}</div>
                         </td>
-                        <td class="px-4 py-2.5 text-xs">{{ $schedule->asset?->pic_name ?: '—' }}</td>
-                        <td class="px-4 py-2.5 text-xs">{{ $schedule->technician?->name ?: '—' }}</td>
-                        <td class="px-4 py-2.5 text-xs">{{ $schedule->status }}</td>
+                        <td class="px-4 py-2.5 text-xs">{{ $plan->asset?->pic_name ?: '—' }}</td>
+                        <td class="px-4 py-2.5 text-xs">{{ $plan->status }}</td>
                     </tr>
                 @endforeach
             </x-table>
@@ -164,5 +170,25 @@
             </x-table>
         </x-card>
     </div>
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <x-card title="Komposisi Status Evaluasi" subtitle="Record maintenance selesai">
+            <x-chart
+                type="doughnut"
+                :labels="collect($evalComposition)->keys()->map(fn($k) => str_replace('_', ' ', $k))->values()->all()"
+                :datasets="[[ 'data' => collect($evalComposition)->values()->all(), 'backgroundColor' => ['#10b981', '#f59e0b', '#ef4444', '#9ca3af'] ]]"
+                :height="240"
+            />
+        </x-card>
+        <x-card title="Maintenance per Jenis Perangkat" subtitle="Jumlah selesai">
+            <x-chart
+                type="bar"
+                :labels="$byDeviceType->pluck('name')->all()"
+                :datasets="[[ 'label' => 'Selesai', 'data' => $byDeviceType->pluck('total')->all(), 'backgroundColor' => 'rgba(0, 119, 116, 0.65)', 'borderColor' => '#007774', 'borderWidth' => 1, 'borderRadius' => 4 ]]"
+                :height="240"
+                :options="['indexAxis' => 'y']"
+            />
+        </x-card>
+    </div>
+    <script>window.monthAssets = @json($monthAssets);</script>
 </div>
 @endsection

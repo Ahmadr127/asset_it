@@ -1,0 +1,500 @@
+# Analisa Alur Sistem Saat Ini — Modul Maintenance
+
+Tanggal analisa: 2026-12-08
+Cakupan: master aset → profil PM → record maintenance → evaluasi → plan → tindak lanjut → approval → dashboard.
+Metode: pembacaan kode (`routes/web.php`, controller, service, model, migration, Blade) + cek data aktual di DB `asset_it`.
+
+---
+
+## 1. Ringkasan eksekutif
+
+Sistem sudah punya kerangka PM yang lengkap (record dinamis, threshold, checklist, plan bulanan,
+target, follow-up, approval, dashboard). Namun ada **satu perubahan desain terakhir (plan tanpa
+`technician_user_id` dan `planned_date` nullable) yang tidak diikuti di seluruh lapisan**, sehingga
+muncul beberapa jalur yang saling bertabrakan:
+
+| # | Temuan | Dampak | Tingkat |
+|---|---|---|---|
+| 1 | `assets.show` masih memanggil `$plan->planned_date->format()` padahal plan hasil Assign bertanggal `NULL` | **HTTP 500** saat membuka detail aset yang punya plan aktif | **P0** |
+| 2 | `cancel()` mencari plan dengan `whereBetween('planned_date', …)` sedangkan `assign()` menyimpan `planned_date = NULL` | Tombol **Batalkan selalu gagal** ("Tidak ada plan aktif bulan ini") | **P0** |
+| 3 | Assign tidak pernah mengisi tanggal, padahal keputusan T3.4 menetapkan "tanggal hari ini" | Plan hilang dari kalender, dashboard Jatuh Tempo/Terlambat/Rencana Terdekat, tooltip aset; "1 plan aktif per bulan" tidak bisa ditegakkan | **P1** |
+| 4 | Assign memblokir berdasarkan plan aktif **tanpa filter bulan** | Satu aset hanya bisa punya 1 plan seumur hidup; rencana bulan depan tidak bisa dibuat sebelum plan lama selesai/dibatalkan | **P1** |
+| 5 | `complete()` menutup plan aktif termasuk yang `planned_date IS NULL` | Plan bulan lain (yang dibuat lebih awal) ikut tertutup sebagai "Selesai" | **P1** |
+| 6 | `plan_id` pada `maintenance_records` tidak pernah terisi (tidak ada di validasi, tidak diteruskan dari halaman Plan) | Relasi record ↔ plan hanya satu arah; `MaintenanceRecord::plan` selalu `null` | **P1** |
+| 7 | Kolom `technician_user_id` sudah di-drop dari plan, tapi view masih memanggil `$plan->technician`; tautan record↔plan terbelah dua arah | Kolom "Teknisi" di dashboard & detail aset selalu "—"; relasi plan→record selalu kosong | **P2** |
+| 8 | `complete()` tidak idempoten (bisa dipanggil ulang lewat endpoint) | Follow-up otomatis duplikat, `AssetMovement` ganda, plan tertutup berulang | **P2** |
+| 9 | `update()` untuk record yang sudah selesai hanya re-evaluasi | Status record berubah tapi `assets.current_health_status`, `next_maintenance_date`, follow-up, approval tidak ikut | **P2** |
+| 10 | Permission `maintenance.edit_completed` & `plan.cancel` hanya dijaga di UI, tidak di route | User dengan `maintenance.update` / `plan.manage` bisa melewati pemisahan hak akses | **P2** |
+| 11 | Tidak ada scheduler/command; status `Terlambat` tidak pernah ditulis | "Jatuh tempo/terlambat" hanya dihitung on-the-fly dari `planned_date`, tidak ada penanda/notifikasi | **P2** |
+| 12 | Timezone aplikasi masih `UTC` (`.env` tidak punya `APP_TIMEZONE`) | Tanggal "hari ini" dan batas periode bulanan bergeser 7 jam | **P2** |
+| 13 | Tidak ada test otomatis untuk maintenance/plan | Regresi seperti #1/#2 tidak terdeteksi (T5.4 belum dikerjakan) | **P2** |
+
+### 1a. Status perbaikan (putaran 2 — 2026-12-08)
+
+Temuan #1–#8 sudah dikerjakan; #9–#13 masih terbuka.
+
+| # | Temuan | Status | Perbaikan |
+|---|---|---|---|
+| 1 | `assets.show` error `planned_date` null | ✅ Selesai | Null-safe `?->format()` + filter query |
+| 2 | `cancel()` tidak menemukan plan hasil Assign | ✅ Selesai | `cancel()` memakai predikat sama dengan `assign()`: `whereBetween(...)->orWhereNull(...)` |
+| 3 | Assign tidak mengisi tanggal | ✅ Selesai | `assign()` menyimpan `planned_date = today()` (kembali ke T3.4) |
+| 4 | Assign memblokir lintas bulan | ⚠️ Sebagian | `assign()` masih mencari plan aktif tanpa filter bulan (lihat P1-4) |
+| 5 | `complete()` menutup plan bulan lain | ✅ Selesai | Diganti `syncPlan()`: hanya plan aktif **di periode tanggal maintenance** |
+| 6 | `plan_id` record tidak pernah terisi | ✅ Selesai | `plan_id` diteruskan dari halaman Plan **dan** di-resolve otomatis di `MaintenanceController::resolvePlanId()` untuk pintu Master Aset |
+| 7 | Relasi record↔plan terbelah dua arah | ✅ Selesai | `MaintenancePlan::record()` = `belongsTo(..., 'maintenance_record_id')`; ditambah `records()` + `resolvedRecord()`; kedua arah diisi bersamaan oleh `syncPlan()` |
+| 8 | `complete()` tidak idempoten | ✅ Selesai | Guard `if ($record->completed_at !== null) return $record->fresh();` di awal `complete()` |
+
+**Sumber kebenaran realisasi (T2.7).** Realisasi = `maintenance_records` berstatus `Selesai` pada
+periode, dihitung oleh `MaintenanceTarget::actualForPeriod()`. Agar tabel `/plans` tidak lagi berbeda
+dengan kartu Target, setiap record `Selesai` kini **selalu** punya plan pasangan lewat `syncPlan()`,
+dan backfill data lama sudah dijalankan (PM-202612-0001 → plan 4, PM-202612-0002 → plan 7).
+
+**Aturan `syncPlan()`** (`MaintenanceService`), berurutan:
+1. Record sudah menunjuk plan (`plan_id`) → plan itu yang ditutup.
+2. Ada **tepat satu** plan aktif aset di periode tanggal maintenance → tutup plan itu.
+3. **Lebih dari satu** kandidat (ambigu) → jangan menebak **dan jangan** membuat plan baru; record
+   dibiarkan tanpa plan sampai plan ganda dirapikan. (Membuat plan baru di sini justru menambah baris
+   kembar untuk aset yang sama.)
+4. Tidak ada kandidat → buat plan `Selesai` dengan `source = 'MAINTENANCE'` bertanggal maintenance.
+
+**Pintu masuk maintenance.** Ada dua tombol yang kini berperilaku sama:
+`/plans` mengirim `plan_id` eksplisit; tombol di Master Aset (`assets/index`, `assets/show`) hanya
+mengirim `asset_id`, lalu `MaintenanceController::resolvePlanId()` mencari satu-satunya plan aktif
+aset itu di bulan berjalan. Bila kandidatnya lebih dari satu, form dibiarkan tanpa `plan_id`.
+
+**Verifikasi.** Diuji dengan transaksi ber-rollback (data asli aman):
+
+| Kasus | Harapan | Hasil |
+|---|---|---|
+| Satu plan aktif, maintenance tanpa `plan_id` | Tertaut ke plan itu, tanpa plan baru | ✅ |
+| Dua plan aktif di bulan sama | Tidak menebak, tidak buat plan baru | ✅ |
+| Tanpa plan sama sekali | Plan `Selesai`/`MAINTENANCE` dibuat & tertaut | ✅ |
+| `complete()` dipanggil 3× | Jumlah plan & `AssetMovement` tetap | ✅ |
+| Plan bulan lain (Nov/Jan) | Tidak ikut tertutup | ✅ |
+| Draft → Selesai lewat `update()` | Plan tertaut & tertutup | ✅ |
+| Tombol Master Aset, 1 plan aktif | Form menerima `plan_id` | ✅ |
+| Tombol Master Aset, 2 plan aktif | Form menerima `null` | ✅ |
+| Kartu Target vs tabel `/plans` | Angka sama (2 = 2) | ✅ |
+
+---
+
+## 2. Peta modul & entitas
+
+```
+routes/web.php
+├── /maintenance*            → MaintenanceController          → MaintenanceService
+│                                                              → DynamicFieldService
+│                                                              → EvaluationService
+├── /plans*              → MaintenancePlanController  → MaintenanceTarget
+├── /maintenance-templates*  → MaintenanceTemplateController  → FieldGroup/FieldDefinition/
+│                                                               ChecklistDefinition/HardwareThreshold
+├── /assets/{asset}/plan → MaintenancePlanController@assign/cancel
+└── /follow-ups*, /repairs*  → FollowUpController, RepairController
+```
+
+### Entitas inti
+
+| Tabel | Peran | Catatan |
+|---|---|---|
+| `assets` | **Profil PM lokal** (bukan master) | ditautkan ke `assets_rs` lewat `external_id`; `device_type_id` nullable |
+| `device_types` | Jenis perangkat PM | sumber `category`, `has_battery`, interval default |
+| `field_groups` / `field_definitions` | Metadata form dinamis | scope `asset` & `maintenance`, filter `device_type_id`/`category`/`condition` |
+| `maintenance_records` | Record PM | nomor `PM-YYYYMM-####`, snapshot aset, hasil evaluasi, approval |
+| `maintenance_value_sets` / `maintenance_field_values` | Nilai field dinamis per record | repeatable group (mis. storage multi-baris) |
+| `maintenance_checklist_definitions` / `_results` | Checklist per jenis | status: Sudah dilakukan / Tidak diperlukan / Belum dilakukan |
+| `hardware_thresholds` | Ambang evaluasi | specificity: device_type > storage_type/model > brand > interface |
+| `maintenance_plans` | Rencana PM | `planned_date` **nullable**, `technician_user_id` **sudah di-drop**, `source` = ASSIGN/MANUAL/AUTO |
+| `maintenance_targets` | Target bulanan | `period` = `YYYY-MM`, unik |
+| `follow_up_actions` / `repair_records` | Tindak lanjut & perbaikan | follow-up otomatis saat hasil ≠ BAIK |
+| `app_settings` | Parameter sistem | `approval_mode`, `interval_*_days`, `auto_follow_up`, `due_soon_days` |
+
+---
+
+## 3. Alur 1 — Master aset → profil PM
+
+```mermaid
+flowchart TD
+    A[/assets/ daftar/] -->|GET list API assets_rs| B[InventoryService::list]
+    B --> C{profil lokal ada?}
+    C -->|tidak| D[baris hanya dari API<br/>profil TIDAK dibuat]
+    C -->|ya| E[gabung health + next_maintenance + status plan bulan ini]
+    F[/maintenance/create?q=/] --> G[InventoryService::searchMaster]
+    G --> H[ensureProfiles → CREATE/UPDATE profil lokal]
+    I[/assets/{id}/] --> J[refresh snapshot API bila > 5 menit]
+    J --> K[ensureProfile]
+```
+
+Poin penting:
+- Master identitas (kode, PIC, lokasi, status, kondisi, nilai, serah terima) **milik API `assets_rs`**.
+  Tabel `assets` = profil PM (hostname, spesifikasi, jenis, kesehatan, plan).
+- `device_type_id` **tidak ditebak** dari API (keputusan D16/D18). Profil baru selalu `NULL`.
+- Efek samping: `searchMaster()` **membuat profil** untuk 20 hasil pencarian (write ke DB hanya karena
+  user mengetik di kolom cari). Konsisten dengan kebutuhan maintenance, tapi perlu disadari.
+
+---
+
+## 4. Alur 2 — Membuat maintenance (Draft)
+
+```mermaid
+flowchart TD
+    A[/maintenance/create/] --> B{asset dipilih?}
+    B -->|belum| C[cari aset di API / pilih profil lokal]
+    C --> A
+    B -->|ya| D{device_type_id NULL?}
+    D -->|ya| E[Langkah "Tentukan Jenis Perangkat"<br/>GET ?device_type_id=]
+    E --> F[render form penuh]
+    D -->|tidak| F
+    F --> G[POST /maintenance]
+    G --> H[MaintenanceController::store]
+    H --> I[validated: asset_id, device_type_id, date, status, values, checklist, attachments]
+    I --> J[MaintenanceService::create  — DB::transaction]
+    J --> K[syncDeviceType → tulis assets.device_type_id + has_battery]
+    K --> L[snapshot aset + NumberSequence PM-YYYYMM-0001]
+    L --> M[saveMaintenanceValues + saveChecklist]
+    M --> N{status = Selesai?}
+    N -->|ya| O[complete]
+    N -->|tidak| P[Draft]
+    O --> Q[storeAttachments — DI LUAR transaksi]
+    P --> Q
+    Q --> R[redirect /maintenance/{id}]
+```
+
+Detail yang perlu dicatat:
+- **Jenis perangkat dipilih di form maintenance dan ditulis ke profil aset** (`syncDeviceType`). Jika
+  jenis berubah saat edit, seluruh `valueSets` + `checklistResults` record itu dihapus dan snapshot
+  diperbarui (agar tidak ada sisa template jenis lama).
+- Nomor record mengikuti bulan `maintenance_date` (backdate membuat sequence bulan lain).
+- Lampiran (`attachments.*`, maks 10 MB, **tanpa validasi MIME**) disimpan setelah transaksi selesai,
+  sehingga kegagalan upload tidak membatalkan record.
+
+---
+
+## 5. Alur 3 — Menyelesaikan maintenance (`complete`)
+
+Dipicu oleh: (a) `POST /maintenance/{id}/complete`, (b) simpan form dengan `status = Selesai`
+(create maupun update).
+
+```mermaid
+flowchart TD
+    A[complete] --> B[assertRequiredFields<br/>field required_on_complete]
+    B -->|gagal| Z[ValidationException → rollback]
+    B --> C[EvaluationService::evaluate]
+    C --> D[status = Selesai, completed_at, evaluated_status]
+    D --> E[approval_status dari app_settings.approval_mode]
+    E --> F[resolveNextInterval:<br/>KRITIS 45 / PERHATIAN 75 / default jenis]
+    F --> G[next_maintenance_date = maintenance_date + interval]
+    G --> H[tutup plan aktif aset:<br/>status Terjadwal/Dalam Proses/Ditunda<br/>planned_date di bulan maintenance_date<br/>ATAU planned_date IS NULL]
+    H --> I[update assets: current_health_status,<br/>last/next_maintenance_date, physical_condition]
+    I --> J{hasil BAIK?}
+    J -->|ya| K[hapus follow-up auto milik record]
+    J -->|tidak| L[buat follow-up auto baru<br/>prioritas Kritis/Sedang]
+    K --> M[AssetMovement MAINTENANCE]
+    L --> M
+    M --> N[record->fresh]
+```
+
+Catatan penting:
+- Penutupan plan memakai **bulan `maintenance_date`**, ditambah klausa `orWhereNull('planned_date')`.
+  Klausa ini diperlukan untuk plan hasil Assign (tanggal null) tetapi berisiko menutup plan bulan lain.
+- `physical_condition` aset ditimpa oleh `final_condition` record (`?:` chain). Konsep "kondisi fisik"
+  (A.PHYSICAL) dan "kondisi akhir teknisi" (M.FINAL) tercampur di master aset.
+- Follow-up lama **tidak ditutup** ketika kondisi membaik ke PERHATIAN; hanya dihapus bila BAIK.
+
+---
+
+## 6. Alur 4 — Evaluasi & threshold
+
+```
+field is_evaluable + value_number NOT NULL
+  → kode = threshold_code ?: evaluation_parameter
+  → pilih HardwareThreshold paling spesifik
+     (device_type 8 | storage_type 4 | model_pattern 4 | brand 2 | interface 1)
+  → levelFor(value, threshold): direction ABOVE/BELOW, warning/critical
+  → level per field disimpan di maintenance_field_values.evaluated_level
+  → status record = level TERBURUK (BELUM < BAIK < PERHATIAN < KRITIS)
+  → detectDeclines: bandingkan dengan record Selesai sebelumnya (app_settings.significant_drop_percent)
+```
+
+Status akhir menentukan `approval_status`:
+- `SEMUA` → semua record "Menunggu Persetujuan"
+- `KRITIS` (default bila setting kosong) → hanya KRITIS
+- lainnya → "Tidak Diperlukan"
+
+> Saat ini tabel `app_settings` **kosong** di DB, sehingga `approval_mode` jatuh ke default `KRITIS`.
+
+---
+
+## 7. Alur 5 — Plan / rencana (setelah rewrite 2026-12-08)
+
+```mermaid
+flowchart LR
+    A[Master Aset<br/>tombol Assign] -->|POST /assets/{id}/plan| B[assign]
+    B --> C{ada plan aktif?<br/>TANPA filter bulan}
+    C -->|ada| D[info: sudah ada rencana aktif]
+    C -->|tidak, ada Dibatalkan| E[reaktivasi baris<br/>planned_date = NULL]
+    C -->|tidak| F[create: planned_date = NULL,<br/>status Terjadwal, source ASSIGN]
+    A -->|POST /assets/{id}/plan/cancel| G[cancel]
+    G --> H[cari status aktif &<br/>planned_date BETWEEN bulan berjalan]
+    H -->|tidak ketemu| I[error: tidak ada plan aktif]
+    H -->|ketemu| J[status = Dibatalkan + catatan waktu]
+    K[/maintenance selesai/] --> L[tutup plan aktif<br/>bulan maintenance_date ATAU null]
+```
+
+Fitur pendukung:
+- `/plans?month=YYYY-MM` — daftar per bulan (default bulan berjalan), tab Tabel/Kalender,
+  navigasi bulan, filter bulan.
+- **Target bulanan** (`plan.target`): `maintenance_targets.period`, realisasi =
+  `COUNT(maintenance_records WHERE status='Selesai' AND maintenance_date dalam periode)`.
+- Edit plan (tanggal/status/catatan), hapus plan (`plan.manage`).
+- Generate/tambah manual **sudah dihapus** sesuai keputusan; plan hanya lahir dari Assign.
+
+Ketidaksesuaian implementasi vs keputusan:
+| Keputusan (docs/tasks) | Implementasi |
+|---|---|
+| T3.4: assign membuat plan **tanggal hari ini** | `planned_date = null` (migration 052422 membuatnya nullable) |
+| AC#4: maksimal 1 plan aktif **per bulan** | assign memblokir berdasarkan plan aktif **lintas bulan** |
+| T3.8: tombol Batalkan juga di daftar Plan | tidak ada tombol; pembatalan lewat modal "Ubah" yang dijaga `plan.manage`, bukan `plan.cancel` |
+| T1.8: assign teknisi massal di halaman Plan | `bulkAssign()` hanya `return back()` (dead code) |
+
+---
+
+## 8. Alur 6 — Tindak lanjut & perbaikan
+
+```
+complete() → status ≠ BAIK & app_settings.auto_follow_up = 1
+   → FollowUpAction (is_auto_generated = 1, status Terbuka, target_date = next_maintenance_date)
+FollowUpController → index (open/late/status), store, update (Selesai → completed_at), destroy
+RepairController   → store: repair_records + follow_up terkait → status "Dalam Proses"
+```
+
+- Follow-up otomatis **hanya** dibuat/dihapus oleh `complete()`; tidak ada rekonsiliasi saat record diedit.
+- Perbaikan (repair) tidak mengubah kondisi aset maupun status follow-up ke "Selesai" otomatis.
+
+---
+
+## 9. Alur 7 — Approval
+
+```
+approval_status = "Menunggu Persetujuan" (sesuai approval_mode)
+   → halaman detail menampilkan form Setujui (permission maintenance.approve)
+   → POST /maintenance/{id}/approve → approval_status = Disetujui, approved_by/at/notes
+```
+
+Tidak ada penolakan (reject) atau alur balik ke Draft; approver bebas menyetujui record miliknya sendiri.
+
+---
+
+## 10. Alur 8 — Dashboard
+
+| Widget | Sumber data | Catatan |
+|---|---|---|
+| Total Aset | `InventoryService::countForDashboard()` (cache 5 menit) | master API |
+| Maintenance Bulan Ini | `maintenance_records` status Selesai, bulan berjalan | — |
+| Jatuh Tempo / Terlambat | `maintenance_plans.planned_date` | **plan tanggal NULL tidak terhitung** |
+| Tindak Lanjut Terbuka | `follow_up_actions` status ∉ (Selesai, Dibatalkan) | — |
+| Menunggu Approval | `maintenance_records.approval_status` | — |
+| Target vs Realisasi 6 bulan | `maintenance_targets` + record Selesai | `chartPlans` dihitung tapi **tidak dipakai** |
+| Komposisi Status Evaluasi | record Selesai (semua waktu) | berbeda basis dengan "Kesehatan Aset" (tabel `assets`) |
+| Maintenance per Jenis | join `assets` → `device_types` | label "Tanpa Jenis" untuk profil tanpa jenis |
+| Rencana Terdekat | plan `planned_date >= today` | **plan tanggal NULL tidak muncul**, kolom Teknisi selalu "—" |
+| Tooltip aset di-assign | `source = ASSIGN` + `planned_date` bulan tsb | selalu kosong karena tanggal NULL |
+
+---
+
+## 11. Temuan detail
+
+### P0-1 — Detail aset error 500 untuk aset dengan plan aktif
+`app/Http/Controllers/AssetController.php:191` memuat plan aktif **tanpa filter tanggal**:
+```php
+'plans' => fn ($q) => $q->whereIn('status', ['Terjadwal', 'Dalam Proses'])->orderBy('planned_date'),
+```
+`resources/views/assets/show.blade.php:351` merender:
+```php
+{{ $plan->planned_date->format('d/m/Y') }}
+```
+Semua plan hasil Assign bernilai `NULL` (terverifikasi: 5 dari 6 baris di DB). Membuka detail aset
+tersebut → *Call to a member function format() on null*.
+Perbaikan: `{{ $plan->planned_date?->format('d/m/Y') ?? '—' }}` **dan** filter query
+(`whereNotNull('planned_date')` atau tampilkan "belum diplankan").
+
+### P0-2 — Cancel tidak pernah menemukan plan hasil Assign — ✅ SELESAI
+`MaintenancePlanController.php:159-162`:
+```php
+->whereBetween('planned_date', [$start, $end])
+->whereIn('status', ['Terjadwal', 'Dalam Proses', 'Ditunda'])
+```
+Karena `assign()` menyimpan `planned_date = NULL` (`:122` dan `:134`), `whereBetween` tidak pernah cocok
+→ tombol "Batalkan" di Master Aset selalu gagal.
+Perbaikan: samakan predikat dengan `assign()` dan `complete()`, mis.
+`where(fn ($q) => $q->whereBetween('planned_date', [$start,$end])->orWhereNull('planned_date'))`.
+
+**Perbaikan diterapkan:** `cancel()` sekarang memakai predikat `whereBetween('planned_date', …)->orWhereNull('planned_date')`
+yang identik dengan `assign()`, sehingga plan bertanggal kosong (data lama) tetap bisa dibatalkan.
+
+### P1-3 — Assign tidak mengisi tanggal (drift dari keputusan T3.4) — ✅ SELESAI
+Konsekuensi berantai: kalender kosong, dashboard "Jatuh Tempo/Terlambat/Rencana Terdekat" kosong,
+tooltip `monthAssets` kosong, dan konsep "periode" plan hilang (hanya `created_at` yang menentukan
+bulan tampil — lihat `MaintenancePlanController::index:30-36` dan
+`InventoryService::plansForProfiles:409-419`).
+Rekomendasi: `planned_date = today()` (atau tanggal yang bisa dipilih user), sehingga periode plan
+eksplisit dan filter bulan menjadi konsisten di semua tempat.
+
+**Perbaikan diterapkan:** `assign()` mengisi `planned_date = today()` (kembali ke keputusan T3.4).
+Query periode di `/plans` dan `InventoryService::plansForProfiles()` tetap menyertakan plan
+`planned_date IS NULL` lewat `created_at` sebagai fallback untuk data lama.
+
+### P1-4 — Assign memblokir lintas bulan — ⚠️ BELUM SELESAI
+`MaintenancePlanController.php:107-113` mencari plan aktif **tanpa** `planned_date` bulan berjalan.
+Akibatnya satu aset hanya punya satu plan aktif seumur hidup dan rencana bulan berikutnya tidak bisa
+dibuat. Bertentangan dengan acceptance criteria #4.
+Rekomendasi: batasi pencarian ke periode berjalan (setelah P1-3 dibereskan), atau tambahkan kolom
+`period` (`YYYY-MM`) pada `maintenance_plans` sebagai kunci unik `(asset_id, period)`.
+
+### P1-5 — `complete()` menutup plan yang bukan milik bulan tersebut — ✅ SELESAI
+`MaintenanceService.php:156-171` memakai `orWhereNull('planned_date')`. Jika aset punya plan aktif
+tanpa tanggal yang dibuat untuk bulan depan, plan itu ikut berubah menjadi `Selesai` dan terisi
+`maintenance_record_id` yang salah.
+Rekomendasi: setelah P1-3 (tanggal selalu terisi) hapus klausa `orWhereNull`, atau batasi dengan
+`created_at` pada bulan yang sama.
+
+**Perbaikan diterapkan:** blok `$plansToClose` diganti `syncPlan()`. Plan yang ditutup hanya plan yang
+ditunjuk eksplisit oleh record, atau satu-satunya plan aktif pada **periode tanggal maintenance**.
+Plan bulan lain tidak tersentuh (diuji: plan Nov & Jan tetap `Terjadwal`).
+
+### P1-6 — `plan_id` record tidak pernah terisi — ✅ SELESAI
+- `MaintenanceController::validated()` tidak punya aturan `plan_id`.
+- Link "Maintenance" di halaman Plan hanya mengirim `asset_id`
+  (`resources/views/plans/index.blade.php:110`).
+- `MaintenanceService::baseAttributes()` membaca `$data['plan_id'] ?? $record?->plan_id` → selalu `null`.
+
+Akibat: `MaintenanceRecord::plan()` selalu `null`, sedangkan kebenaran relasi hanya ada di
+`maintenance_plans.maintenance_record_id`. Dua arah tautan, satu yang terpakai.
+Rekomendasi: teruskan `plan_id` dari halaman Plan, tambahkan `'plan_id' => ['nullable','exists:maintenance_plans,id']`,
+dan isi saat `complete()`; atau hapus kolomnya bila memang tidak dipakai.
+
+**Perbaikan diterapkan:** `plan_id` kini mengalir penuh — hidden input di `maintenance/_form.blade.php`,
+aturan validasi `exists:maintenance_plans,id`, `baseAttributes()`, lalu `syncPlan()` mengisi kedua arah.
+Tombol di Master Aset (yang hanya mengirim `asset_id`) di-resolve otomatis oleh
+`MaintenanceController::resolvePlanId()`, sehingga kedua pintu konsisten.
+
+### P2-7 — Relasi & kolom teknisi pada plan
+- `maintenance_plans.technician_user_id` sudah di-drop (migration `2026_12_08_000002`).
+- `MaintenancePlan` tidak punya relasi `technician()`.
+- `resources/views/dashboard.blade.php:131` dan `resources/views/assets/show.blade.php:352` masih
+  memanggil `$plan->technician?->name` → selalu "—" (tidak error, tapi UI menyesatkan).
+- Tautan record ↔ plan ada **dua arah**: `maintenance_plans.maintenance_record_id` (terisi oleh
+  `complete()`) dan `maintenance_records.plan_id` (tidak pernah terisi, lihat P1-6).
+  `MaintenancePlan::record()` = `hasOne(MaintenanceRecord, 'plan_id')` sehingga selalu kosong,
+  padahal data tersedia di kolom seberang.
+
+Rekomendasi: hapus kolom "Teknisi" dari tabel plan, dan ubah `record()` menjadi
+`belongsTo(MaintenanceRecord::class, 'maintenance_record_id')` (atau pilih satu arah saja dan hapus
+kolom lainnya).
+
+### P2-8 — `complete()` tidak idempoten — ✅ SELESAI
+Route `POST /maintenance/{id}/complete` tidak memeriksa status record. Memanggilnya dua kali:
+evaluasi diulang, `AssetMovement` dibuat lagi, plan ditutup lagi, dan **follow-up otomatis baru dibuat
+lagi** (`maybeCreateFollowUp` selalu `create`, tidak `updateOrCreate`).
+Rekomendasi: guard `abort_if($record->status === 'Selesai')` atau `firstOrCreate` untuk follow-up.
+
+**Perbaikan diterapkan:** guard di awal `complete()`:
+`if ($record->completed_at !== null) { return $record->fresh(); }`.
+Karena `complete()` dipanggil dari `create()` **dan** `update()`, guard ini sekaligus mencegah
+plan/`AssetMovement`/follow-up ganda saat record `Selesai` disimpan ulang. Diuji: 3× pemanggilan →
+jumlah plan dan `AssetMovement` tidak berubah.
+
+### P2-9 — Edit record selesai tidak menyinkronkan efek samping
+`MaintenanceService::update():118-122`:
+```php
+if (status === 'Selesai' && ! $record->completed_at) { $this->complete(...); }
+elseif ($record->completed_at) { $this->evaluation->evaluate($record); }
+```
+Cabang kedua hanya menghitung ulang `evaluated_status`/`evaluation_data`, **tanpa** memperbarui
+`next_maintenance_date`, `assets.current_health_status`, penutupan plan, follow-up, dan `approval_status`.
+Karena `AssetController::show()` juga menyelaraskan `assets.current_health_status` dari record terakhir,
+nilai aset bisa "berubah sendiri" hanya ketika halaman detail dibuka — dua sumber kebenaran.
+
+### P2-10 — Pemisahan permission tidak dijaga di route
+| Permission di seeder | Dipakai di | Seharusnya juga di route |
+|---|---|---|
+| `maintenance.edit_completed` | hanya `maintenance/show.blade.php:28` | `maintenance.edit` / `maintenance.update` |
+| `plan.cancel` | hanya `assets/index.blade.php:178` | `plans.update` (modal bisa set status `Dibatalkan`) |
+| `view_dashboard` | hanya `config/menu.php` | route `/dashboard` (sekarang hanya `auth,active,password.changed`) |
+| `report.view`, `report.export`, `asset.import` | tidak dipakai di kode mana pun | fitur laporan belum ada |
+
+### P2-11 — Tidak ada penjadwalan & status `Terlambat`
+`routes/console.php` hanya berisi `inspire`, tidak ada folder `app/Console`. Status `Terlambat` tidak
+pernah ditulis (hanya ada cabang warna mati di kalender `plans/index.blade.php:67`). "Jatuh tempo"
+dan "terlambat" murni query ad-hoc di `DashboardController`.
+
+### P2-12 — Timezone
+`config/app.php` masih `'timezone' => 'UTC'`, `.env` tidak mendefinisikan `APP_TIMEZONE` (rencana Fase 0:
+`Asia/Jakarta`). `now()` bergeser 7 jam → "hari ini" untuk Assign, periode bulanan target, dan
+`maintenance_date` default berpotensi salah hari di akhir/awal bulan.
+
+### P2-13 — Minim pengujian
+`tests/` hanya berisi `ExampleTest`. T5.4 (feature test assign/cancel/target/dashboard) belum dikerjakan,
+sehingga bug P0-1/P0-2 tidak terdeteksi.
+
+### Temuan kecil lainnya
+- `MaintenancePlanController::updateTarget():78-86` menulis `created_by` pada kedua array
+  `updateOrCreate`, lalu "memperbaikinya" dengan `update(['created_by' => $target->getOriginal('created_by')])`.
+  Setelah `save()`, `getOriginal()` sudah tersinkron dengan nilai baru → **`created_by` ikut tertimpa
+  user terakhir yang mengubah target**.
+- `bulkAssign()` + route `plans/bulk-assign` adalah dead code (selalu redirect).
+- `$technicians` masih dikirim ke view `plans.index` tetapi tidak dipakai.
+- `$chartPlans` dan `MaintenanceTarget::progress()` dihitung/disediakan tetapi tidak dipakai view.
+- Lampiran maintenance **tidak punya route unduh** (hanya upload & delete, disk `local` = privat),
+  berbeda dengan lampiran serah terima yang punya proxy download.
+- Form maintenance tidak menyediakan input `follow_up_pic` walau kolom & `baseAttributes` mendukungnya.
+- `MaintenanceController::index` mengirim `healths` tetapi view tidak merender filter `health`
+  (filter tetap bisa dipakai lewat query string).
+- `storeAttachments` tidak membatasi MIME (`pdf/jpg/png`), hanya ukuran.
+- `update()` mengizinkan pindah `asset_id`; aset lama tidak dihitung ulang kesehatan/next date-nya.
+
+---
+
+## 12. Rencana perbaikan yang disarankan (urut prioritas)
+
+**Tahap 1 — hentikan kerusakan (1 PR kecil)** — ✅ SELESAI
+1. `assets/show.blade.php:351` → null-safe `planned_date` (+ filter query `AssetController:191`).
+2. `MaintenancePlanController::cancel()` → predikat plan aktif disamakan dengan `assign()`
+   (`whereBetween(...)->orWhereNull(...)`).
+3. Guard idempoten di `complete()`.
+
+**Tahap 2 — satukan model periode plan (perlu keputusan)** — ⚠️ SEBAGIAN
+4. ✅ Tetapkan `planned_date` selalu terisi saat Assign (kembali ke T3.4).
+   Opsi kolom `period` (`YYYY-MM`) + unique `(asset_id, period)` belum diambil.
+5. ⚠️ `assign()` **belum** dibatasi ke periode berjalan; `complete()` sudah hanya menutup plan
+   periode tanggal maintenance lewat `syncPlan()`.
+6. ✅ Teruskan `plan_id` dari halaman Plan → record; perbaiki relasi `MaintenancePlan::record()`.
+
+**Tahap 3 — konsistensi data & hak akses**
+7. Sinkronkan efek samping saat edit record selesai (aset, next date, follow-up, approval) atau
+   larang edit nilai setelah selesai dan sediakan alur "revisi".
+8. Guard permission di route (`maintenance.edit_completed`, `plan.cancel`, `view_dashboard`).
+9. Perbaiki `updateTarget()` (jangan sentuh `created_by` saat update).
+10. Bersihkan dead code (`bulkAssign`, `chartPlans`, `progress()`, kolom Teknisi, `$technicians`).
+
+**Tahap 4 — operasional**
+11. Set `APP_TIMEZONE=Asia/Jakarta`, isi `app_settings` default via seeder.
+12. Tambah command terjadwal (mis. `pm:mark-late`, `pm:due-reminder`) + status `Terlambat`/notifikasi.
+13. Feature test: assign → cancel → assign ulang, complete menutup plan, target & realisasi,
+    permission ditolak, dashboard angka.
+14. Route unduh lampiran maintenance + validasi MIME.
+
+---
+
+## 13. Matriks alur saat ini (ringkas)
+
+| Langkah | Trigger | Tabel yang berubah | Efek samping |
+|---|---|---|---|
+| Pilih aset | `/maintenance/create?q=` | `assets` (profil dibuat) | write ke DB saat pencarian |
+| Tentukan jenis | GET `?device_type_id=` | — (belum disimpan) | form dirender ulang |
+| Simpan Draft | `POST /maintenance` | `maintenance_records`, `_value_sets`, `_field_values`, `_checklist_results`, `assets.device_type_id` | nomor urut, snapshot |
+| Simpan Selesai | `POST /maintenance` / `PUT` / `POST .../complete` | + `evaluated_status`, `evaluation_data`, `maintenance_plans`, `assets`, `follow_up_actions`, `asset_movements` | evaluasi, plan ditutup, follow-up |
+| Approve | `POST .../approve` | `maintenance_records` | — |
+| Assign | `POST /assets/{id}/plan` | `maintenance_plans` (`planned_date = today()`) | — |
+| Cancel | `POST /assets/{id}/plan/cancel` | `maintenance_plans.status = Dibatalkan` | predikat sama dengan Assign |
+| Target | `PUT /plans/target` | `maintenance_targets` | `created_by` tertimpa |
+| Edit plan | `PUT /plans/{id}` | `maintenance_plans` | bisa set status apa pun (bypass `plan.cancel`) |

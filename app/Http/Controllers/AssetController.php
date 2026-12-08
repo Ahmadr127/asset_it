@@ -188,7 +188,7 @@ class AssetController extends Controller
             'deviceType', 'currentOrganizationUnit', 'currentLocation',
             'storageDevices', 'assignments', 'movements',
             'maintenanceRecords' => fn ($q) => $q->latest('maintenance_date')->limit(10),
-            'schedules' => fn ($q) => $q->whereIn('status', ['Terjadwal', 'Dalam Proses'])->orderBy('scheduled_date'),
+            'plans' => fn ($q) => $q->whereIn('status', ['Terjadwal', 'Dalam Proses'])->orderBy('planned_date'),
             'followUps' => fn ($q) => $q->latest(),
             'repairs' => fn ($q) => $q->latest('repair_date'),
         ]);

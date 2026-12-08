@@ -6,6 +6,7 @@ use App\Models\AppSetting;
 use App\Models\Asset;
 use App\Models\DeviceType;
 use App\Models\MaintenanceAttachment;
+use App\Models\MaintenancePlan;
 use App\Models\MaintenanceRecord;
 use App\Models\User;
 use App\Services\Integration\InventoryService;
@@ -111,7 +112,42 @@ class MaintenanceController extends Controller
             'query' => $query,
             'needsDeviceType' => $needsDeviceType,
             'deviceTypes' => DeviceType::where('is_active', true)->orderBy('sort_order')->get(),
+            'planId' => $this->resolvePlanId($request, $asset),
         ]);
+    }
+
+    /**
+     * Tentukan plan yang akan ditutup oleh maintenance ini.
+     *
+     * Tombol dari halaman Plan mengirim `plan_id` eksplisit. Tombol dari Master
+     * Aset tidak, jadi plan aktif aset di bulan berjalan dicari di sini — supaya
+     * kedua pintu berperilaku sama dan penautan tidak perlu ditebak di service.
+     * Bila kandidatnya lebih dari satu, jangan memilih: biarkan kosong agar
+     * admin merapikan plan gandanya lebih dulu.
+     */
+    private function resolvePlanId(Request $request, ?Asset $asset): ?int
+    {
+        if ($explicit = $request->integer('plan_id')) {
+            return $explicit;
+        }
+
+        if (! $asset) {
+            return null;
+        }
+
+        $candidates = MaintenancePlan::query()
+            ->where('asset_id', $asset->id)
+            ->whereIn('status', MaintenancePlan::ACTIVE_STATUSES)
+            ->where(function ($q) {
+                $q->whereBetween('planned_date', [
+                    now()->startOfMonth()->toDateString(),
+                    now()->endOfMonth()->toDateString(),
+                ])->orWhereNull('planned_date');
+            })
+            ->limit(2)
+            ->pluck('id');
+
+        return $candidates->count() === 1 ? (int) $candidates->first() : null;
     }
 
     /**
@@ -144,7 +180,7 @@ class MaintenanceController extends Controller
     public function show(MaintenanceRecord $maintenance)
     {
         $maintenance->load([
-            'asset.deviceType', 'schedule', 'technician', 'approver',
+            'asset.deviceType', 'plan', 'technician', 'approver',
             'checklistResults', 'attachments.uploader', 'followUps',
         ]);
 
@@ -288,6 +324,7 @@ class MaintenanceController extends Controller
             // tidak menyediakannya dan sistem tidak boleh menebak.
             'device_type_id' => ['required', 'exists:device_types,id'],
             'maintenance_date' => ['required', 'date'],
+            'plan_id' => ['nullable', 'exists:maintenance_plans,id'],
             'check_time' => ['nullable', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
             'technician_user_id' => ['nullable', 'exists:users,id'],
             'status' => ['required', 'in:Draft,Selesai'],

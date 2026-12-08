@@ -172,11 +172,40 @@
                             @if($asset->id && auth()->user()->hasPermission('maintenance.create'))
                                 <a href="{{ route('maintenance.create', ['asset_id' => $asset->id]) }}" class="text-emerald-600 hover:underline text-xs font-semibold">Maintenance</a>
                             @endif
+                            @php
+                                $activePlan = in_array($asset->plan_status ?? '', ['Terjadwal', 'Dalam Proses', 'Ditunda'], true);
+                            @endphp
+                            @if($activePlan && auth()->user()->hasPermission('plan.cancel'))
+                                <form action="{{ $asset->id ? route('assets.plan.cancel', $asset->id) : route('assets.external.plan.cancel', $asset->external_id) }}" method="POST" class="inline" onsubmit="return confirm('Batalkan plan bulan ini?')">
+                                    @csrf
+                                    <button class="text-red-600 hover:underline text-xs font-semibold">Batalkan</button>
+                                </form>
+                            @elseif(auth()->user()->hasPermission('plan.assign'))
+                                <button type="button"
+                                    class="text-blue-600 hover:underline text-xs font-semibold"
+                                    onclick="assignPlan('{{ $asset->id ? route('assets.plan.assign', $asset->id) : route('assets.external.plan.assign', $asset->external_id) }}')">
+                                    Assign
+                                </button>
+                            @endif
+                            @if($asset->plan_status)
+                                <span class="text-[10px] text-gray-400">{{ $asset->plan_status }}</span>
+                            @endif
                         </div>
                     </td>
                 </tr>
             @endforeach
         </x-table>
     </x-card>
+    @if(auth()->user()->hasPermission('plan.assign'))
+        <form id="assignActionForm" method="POST" class="hidden">@csrf</form>
+        <script>
+            function assignPlan(action) {
+                if (!confirm('Masukkan aset ke plan?')) return;
+                const f = document.getElementById('assignActionForm');
+                f.action = action;
+                f.submit();
+            }
+        </script>
+    @endif
 </div>
 @endsection

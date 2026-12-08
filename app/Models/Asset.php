@@ -97,9 +97,9 @@ class Asset extends Model
         return $this->hasMany(MaintenanceRecord::class);
     }
 
-    public function schedules(): HasMany
+    public function plans(): HasMany
     {
-        return $this->hasMany(MaintenanceSchedule::class);
+        return $this->hasMany(MaintenancePlan::class);
     }
 
     public function followUps(): HasMany

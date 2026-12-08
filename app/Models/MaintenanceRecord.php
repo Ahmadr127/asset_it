@@ -13,7 +13,7 @@ class MaintenanceRecord extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
-        'maintenance_no', 'asset_id', 'schedule_id', 'maintenance_date', 'check_time',
+        'maintenance_no', 'asset_id', 'plan_id', 'maintenance_date', 'check_time',
         'technician_user_id', 'status', 'asset_code_snapshot', 'hostname_snapshot',
         'device_type_snapshot', 'brand_model_snapshot', 'pic_name_snapshot',
         'pic_nip_snapshot', 'organization_unit_snapshot', 'location_snapshot',
@@ -42,9 +42,9 @@ class MaintenanceRecord extends Model
         return $this->belongsTo(Asset::class);
     }
 
-    public function schedule(): BelongsTo
+    public function plan(): BelongsTo
     {
-        return $this->belongsTo(MaintenanceSchedule::class, 'schedule_id');
+        return $this->belongsTo(MaintenancePlan::class, 'plan_id');
     }
 
     public function technician(): BelongsTo

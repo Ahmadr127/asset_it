@@ -12,7 +12,7 @@ use App\Http\Controllers\FollowUpController;
 use App\Http\Controllers\HandoverController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\MaintenanceController;
-use App\Http\Controllers\MaintenanceScheduleController;
+use App\Http\Controllers\MaintenancePlanController;
 use App\Http\Controllers\MaintenanceTemplateController;
 use App\Http\Controllers\OrganizationTypeController;
 use App\Http\Controllers\OrganizationUnitController;
@@ -219,18 +219,29 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
         Route::delete('maintenance-templates/thresholds/{threshold}', [MaintenanceTemplateController::class, 'destroyThreshold'])->name('maintenance-templates.thresholds.destroy');
     });
 
-    // ===== Jadwal =====
-    Route::middleware('permission:schedule.view')->group(function () {
-        Route::get('schedules', [MaintenanceScheduleController::class, 'index'])->name('schedules.index');
+    // ===== Plan (rencana) Maintenance =====
+    Route::middleware('permission:plan.view')->group(function () {
+        Route::get('plans', [MaintenancePlanController::class, 'index'])->name('plans.index');
     });
 
-    Route::middleware('permission:schedule.manage')->group(function () {
-        Route::put('schedules/{schedule}', [MaintenanceScheduleController::class, 'update'])->name('schedules.update');
-        Route::delete('schedules/{schedule}', [MaintenanceScheduleController::class, 'destroy'])->name('schedules.destroy');
-        Route::post('schedules/bulk-assign', [MaintenanceScheduleController::class, 'bulkAssign'])->name('schedules.bulk-assign');
+    Route::middleware('permission:plan.target')->group(function () {
+        Route::put('plans/target', [MaintenancePlanController::class, 'updateTarget'])->name('plans.target.update');
     });
 
-    // ===== Tindak Lanjut =====
+    Route::middleware('permission:plan.manage')->group(function () {
+        Route::put('plans/{plan}', [MaintenancePlanController::class, 'update'])->name('plans.update')->whereNumber('plan');
+        Route::delete('plans/{plan}', [MaintenancePlanController::class, 'destroy'])->name('plans.destroy')->whereNumber('plan');
+    });
+
+    Route::middleware('permission:plan.assign')->group(function () {
+        Route::post('assets/{asset}/plan', [MaintenancePlanController::class, 'assign'])->name('assets.plan.assign');
+        Route::post('assets/external/{external}/plan', [MaintenancePlanController::class, 'assignExternal'])->name('assets.external.plan.assign');
+    });
+
+    Route::middleware('permission:plan.cancel')->group(function () {
+        Route::post('assets/{asset}/plan/cancel', [MaintenancePlanController::class, 'cancel'])->name('assets.plan.cancel');
+        Route::post('assets/external/{external}/plan/cancel', [MaintenancePlanController::class, 'cancelExternal'])->name('assets.external.plan.cancel');
+    });
     Route::middleware('permission:followup.view')->group(function () {
         Route::get('follow-ups', [FollowUpController::class, 'index'])->name('follow-ups.index');
         Route::get('follow-ups/{followUp}', [FollowUpController::class, 'show'])->name('follow-ups.show');

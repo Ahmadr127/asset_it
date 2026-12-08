@@ -57,11 +57,11 @@ return [
                 'permission' => 'maintenance.view',
             ],
             [
-                'label' => 'Jadwal',
+                'label' => 'Plan Maintenance',
                 'icon' => 'bi-calendar-event-fill',
-                'route' => 'schedules.index',
-                'route_pattern' => 'schedules.*',
-                'permission' => 'schedule.view',
+                'route' => 'plans.index',
+                'route_pattern' => 'plans.*',
+                'permission' => 'plan.view',
             ],
             [
                 'label' => 'Tindak Lanjut',

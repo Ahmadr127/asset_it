@@ -29,6 +29,17 @@ document.addEventListener('alpine:init', () => {
                 },
             };
 
+             if (window.monthAssets) {
+                 defaults.plugins.tooltip.callbacks = {
+                     afterBody: (ctx) => {
+                         const idx = ctx[0].dataIndex;
+                         const assets = (window.monthAssets && window.monthAssets[idx]) || [];
+                         if (!assets.length) return ['Tidak ada aset di-assign'];
+                         return ['Aset di-assign:', ...assets];
+                     },
+                 };
+             }
+
             this.chart = new Chart(this.$el, {
                 type: config.type,
                 data: { labels: config.labels, datasets: config.datasets },

@@ -30,6 +30,9 @@
         @csrf
         @if($isEdit) @method('PUT') @endif
         <input type="hidden" name="asset_id" value="{{ $asset->id }}">
+        @if(! $isEdit && ! empty($planId))
+            <input type="hidden" name="plan_id" value="{{ $planId }}">
+        @endif
 
         <div class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-4 mb-4">
             <x-input name="maintenance_date" label="Tanggal Maintenance" type="date" :value="$record?->maintenance_date?->format('Y-m-d') ?? now()->toDateString()" :required="true" />

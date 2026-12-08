@@ -3,7 +3,7 @@
 namespace App\Services\Integration;
 
 use App\Models\Asset;
-use App\Models\MaintenanceSchedule;
+use App\Models\MaintenancePlan;
 use App\Models\User;
 use App\Services\Maintenance\DynamicFieldService;
 use Carbon\Carbon;
@@ -165,10 +165,24 @@ class InventoryService
             // Hanya baca profil yang sudah ada; profil dibuat saat aset dibuka/dipakai.
             $profiles = $this->profilesFor($rows->pluck('id')->all());
 
-            $items = $rows->map(function (array $row) use ($profiles) {
-                $profile = $profiles->get((int) $row['id']);
+            // `profilesFor()` mem-key hasilnya dengan external_id, sedangkan
+            // `maintenance_plans.asset_id` menunjuk id aset LOKAL. Memakai
+            // `$profiles->keys()` di sini membuat peta plan selalu kosong,
+            // sehingga status plan di Master Aset tidak pernah terbaca.
+            $planMap = $this->plansForProfiles($profiles->pluck('id')->all());
 
-                return $this->viewRow($row, $profile);
+            $items = $rows->map(function (array $row) use ($profiles, $planMap) {
+                $profile = $profiles->get((int) $row['id']);
+                $obj = $this->viewRow($row, $profile);
+
+                if ($profile && isset($planMap[$profile->id])) {
+                    $plan = $planMap[$profile->id];
+                    $obj->plan_id = $plan->id;
+                    $obj->plan_status = $plan->status;
+                    $obj->plan_date = $plan->planned_date?->format('Y-m-d');
+                }
+
+                return $obj;
             });
 
             $paginator = new LengthAwarePaginator(
@@ -350,7 +364,7 @@ class InventoryService
         }
 
         DB::transaction(function () use ($asset, $user) {
-            MaintenanceSchedule::where('asset_id', $asset->id)
+            MaintenancePlan::where('asset_id', $asset->id)
                 ->whereIn('status', ['Terjadwal', 'Dalam Proses', 'Ditunda'])
                 ->update([
                     'status' => 'Dibatalkan',
@@ -387,6 +401,41 @@ class InventoryService
      * @param  array<int, int|string>  $externalIds
      * @return Collection<int, Asset>
      */
+    private function plansForProfiles(array $profileIds): array
+    {
+        if (empty($profileIds)) {
+            return [];
+        }
+
+        $start = now()->startOfMonth();
+        $end = now()->endOfMonth();
+
+        $grouped = MaintenancePlan::whereIn('asset_id', $profileIds)
+            ->where(function ($q) use ($start, $end) {
+                $q->whereBetween('planned_date', [$start->toDateString(), $end->toDateString()])
+                    ->orWhere(function ($q2) use ($start, $end) {
+                        $q2->whereNull('planned_date')
+                            ->whereBetween('created_at', [$start->copy()->startOfDay(), $end->copy()->endOfDay()]);
+                    });
+            })
+            // Plan aktif didahulukan: satu aset boleh punya beberapa plan dalam
+            // satu bulan (mis. plan Selesai lalu di-assign lagi). Status yang
+            // dipakai UI untuk memilih tombol Assign/Batalkan harus status plan
+            // yang aktif, bukan plan pertama yang kebetulan berstatus Selesai.
+            ->orderByRaw("case when status in ('".implode("','", MaintenancePlan::ACTIVE_STATUSES)."') then 0 else 1 end")
+            ->orderByRaw('planned_date is null desc')
+            ->orderBy('id')
+            ->get()
+            ->groupBy('asset_id');
+
+        $map = [];
+        foreach ($grouped as $assetId => $list) {
+            $map[(int) $assetId] = $list->first();
+        }
+
+        return $map;
+    }
+
     public function profilesFor(array $externalIds): Collection
     {
         $ids = collect($externalIds)->map(fn ($id) => (int) $id)->filter()->unique()->values();
@@ -507,7 +556,9 @@ class InventoryService
 
         $paginator = $query->paginate((int) ($filters['per_page'] ?? 25))->withQueryString();
 
-        return $paginator->through(fn (Asset $asset) => $this->localViewRow($asset));
+        $planMap = $this->plansForProfiles($paginator->pluck('id')->all());
+
+        return $paginator->through(fn (Asset $asset) => $this->localViewRow($asset, $planMap[$asset->id] ?? null));
     }
 
     public function displayCode(array $apiAsset): string
@@ -712,12 +763,15 @@ class InventoryService
             'source_updated_at' => $apiAsset['updated_at'] ?? null,
             'current_health_status' => $profile?->current_health_status ?? 'BELUM_DIEVALUASI',
             'next_maintenance_date' => $profile?->next_maintenance_date,
+            'plan_id' => null,
+            'plan_status' => null,
+            'plan_date' => null,
             'has_profile' => $profile !== null,
             'is_api' => true,
         ];
     }
 
-    private function localViewRow(Asset $asset): object
+    private function localViewRow(Asset $asset, ?MaintenancePlan $plan = null): object
     {
         return (object) [
             'id' => $asset->id,
@@ -758,6 +812,9 @@ class InventoryService
             'source_updated_at' => $asset->source_updated_at,
             'current_health_status' => $asset->current_health_status,
             'next_maintenance_date' => $asset->next_maintenance_date,
+            'plan_id' => $plan?->id,
+            'plan_status' => $plan?->status,
+            'plan_date' => $plan?->planned_date?->format('Y-m-d'),
             'has_profile' => true,
             'is_api' => false,
         ];

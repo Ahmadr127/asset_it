@@ -45,9 +45,12 @@ class RolePermissionSeeder extends Seeder
             // Template field dinamis
             ['name' => 'maintenance_template.manage', 'display_name' => 'Kelola Template Maintenance', 'description' => 'Mengelola grup, field, checklist, dan threshold'],
 
-            // Jadwal
-            ['name' => 'schedule.view', 'display_name' => 'Lihat Jadwal', 'description' => 'Melihat jadwal maintenance'],
-            ['name' => 'schedule.manage', 'display_name' => 'Kelola Jadwal', 'description' => 'Membuat dan mengubah jadwal maintenance'],
+            // Plan (rencana maintenance)
+            ['name' => 'plan.view', 'display_name' => 'Lihat Plan', 'description' => 'Melihat plan maintenance'],
+            ['name' => 'plan.manage', 'display_name' => 'Kelola Plan', 'description' => 'Membuat dan mengubah plan maintenance'],
+            ['name' => 'plan.target', 'display_name' => 'Atur Target Maintenance', 'description' => 'Menetapkan target jumlah maintenance bulanan'],
+            ['name' => 'plan.assign', 'display_name' => 'Assign Plan', 'description' => 'Membuat plan dari Master Aset'],
+            ['name' => 'plan.cancel', 'display_name' => 'Batalkan Plan', 'description' => 'Membatalkan plan maintenance'],
 
             // Tindak lanjut
             ['name' => 'followup.view', 'display_name' => 'Lihat Tindak Lanjut', 'description' => 'Melihat tindak lanjut'],
@@ -98,7 +101,7 @@ class RolePermissionSeeder extends Seeder
         $manager = Permission::whereIn('name', [
             'view_dashboard', 'master.view', 'asset.view', 'asset.detail', 'asset.mine', 'asset.export',
             'maintenance.view', 'maintenance.approve',
-            'schedule.view', 'followup.view', 'followup.manage',
+            'plan.view', 'plan.target', 'followup.view', 'followup.manage',
             'repair.view', 'repair.manage', 'report.view', 'report.export',
             'audit.view', 'view_activity_logs',
         ])->pluck('id')->all();
@@ -107,7 +110,7 @@ class RolePermissionSeeder extends Seeder
             'view_dashboard', 'master.view', 'master.manage',
             'asset.view', 'asset.detail', 'asset.mine', 'asset.create', 'asset.update', 'asset.export', 'asset.import',
             'maintenance.view', 'maintenance.create', 'maintenance.update',
-            'schedule.view', 'schedule.manage',
+            'plan.view', 'plan.manage', 'plan.assign', 'plan.cancel',
             'followup.view', 'followup.manage',
             'repair.view', 'repair.manage',
             'report.view', 'report.export',
@@ -115,7 +118,7 @@ class RolePermissionSeeder extends Seeder
 
         $basicStaff = Permission::whereIn('name', [
             'view_dashboard', 'master.view', 'asset.view', 'asset.detail', 'asset.mine', 'maintenance.view',
-            'schedule.view', 'followup.view', 'repair.view', 'report.view',
+            'plan.view', 'followup.view', 'repair.view', 'report.view',
         ])->pluck('id')->all();
 
         Role::where('name', 'ADMIN')->first()->permissions()->sync($all);
