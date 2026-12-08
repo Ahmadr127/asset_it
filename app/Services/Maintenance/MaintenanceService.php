@@ -150,10 +150,15 @@ class MaintenanceService
             $nextDate = $record->maintenance_date->copy()->addDays($interval);
             $record->update(['next_maintenance_date' => $nextDate->toDateString()]);
 
-            // Tutup jadwal terbuka milik aset dan tautkan ke record ini.
+            // Tutup hanya jadwal aktif pada bulan maintenance ini. Jadwal
+            // bulan lain (mis. rencana bulan depan) tidak ikut ditutup.
+            $monthStart = $record->maintenance_date->copy()->startOfMonth()->toDateString();
+            $monthEnd = $record->maintenance_date->copy()->endOfMonth()->toDateString();
+
             MaintenanceSchedule::query()
                 ->where('asset_id', $asset->id)
                 ->whereIn('status', ['Terjadwal', 'Dalam Proses', 'Ditunda'])
+                ->whereBetween('scheduled_date', [$monthStart, $monthEnd])
                 ->update([
                     'status' => 'Selesai',
                     'maintenance_record_id' => $record->id,
@@ -169,7 +174,6 @@ class MaintenanceService
                 'updated_by' => $user->id,
             ]);
 
-            $this->createNextSchedule($asset, $record, $nextDate, $user);
             if ($status === EvaluationService::BAIK) {
                 FollowUpAction::where('maintenance_record_id', $record->id)->where('is_auto_generated', true)->delete();
             } else {
@@ -361,20 +365,6 @@ class MaintenanceService
             EvaluationService::PERHATIAN => (int) AppSetting::get('interval_warning_days', 75),
             default => $default,
         };
-    }
-
-    private function createNextSchedule(Asset $asset, MaintenanceRecord $record, $nextDate, User $user): void
-    {
-        MaintenanceSchedule::create([
-            'asset_id' => $asset->id,
-            'scheduled_date' => $nextDate->toDateString(),
-            'technician_user_id' => $record->technician_user_id,
-            'interval_type' => $asset->deviceType?->interval_type ?? 'Triwulanan',
-            'status' => 'Terjadwal',
-            'source' => 'AUTO',
-            'notes' => 'Jadwal otomatis dari '.$record->maintenance_no,
-            'created_by' => $user->id,
-        ]);
     }
 
     private function maybeCreateFollowUp(MaintenanceRecord $record, Asset $asset, string $status, $nextDate, User $user): void

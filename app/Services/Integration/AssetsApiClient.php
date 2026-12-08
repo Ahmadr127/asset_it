@@ -54,9 +54,32 @@ class AssetsApiClient
         return $this->request('GET', '/assets', ['query' => $this->clean($params)]);
     }
 
+    /**
+     * Daftar aset khusus satu tipe (mis. `komputer`).
+     */
+    public function listAssetsByType(int|string $type, array $params = []): array
+    {
+        return $this->request(
+            'GET',
+            '/assets/tipe/'.rawurlencode((string) $type),
+            ['query' => $this->clean($params)]
+        );
+    }
+
     public function getAsset(int|string $externalId): array
     {
         return $this->request('GET', '/assets/'.rawurlencode((string) $externalId));
+    }
+
+    /**
+     * Detail aset yang dipastikan termasuk tipe tertentu.
+     */
+    public function getAssetByType(int|string $type, int|string $externalId): array
+    {
+        return $this->request(
+            'GET',
+            '/assets/tipe/'.rawurlencode((string) $type).'/'.rawurlencode((string) $externalId)
+        );
     }
 
     public function createAsset(array $payload): array

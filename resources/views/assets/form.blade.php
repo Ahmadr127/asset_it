@@ -3,6 +3,7 @@
 @section('title', $asset->exists ? 'Edit Aset' : 'Tambah Aset')
 
 @php
+    $masterType = $masterAssetType ?? ['id' => null, 'name' => 'F/A PERALATAN KOMPUTER'];
     $apiTypes = $options['assetTypes'] ?? collect();
     $apiLocations = $options['locations'] ?? collect();
     $apiStatuses = $options['statuses'] ?? collect();
@@ -17,8 +18,17 @@
         return null;
     };
 
+    // Tipe selalu tipe master yang dikelola aplikasi ini. Saat edit aset lama
+    // bertipe lain, form tetap memakai tipe terkonfigurasi.
+    $defaultTypeId = $masterType['id'] ?? ($apiTypes->first()['id'] ?? null);
+    $payloadTypeId = $payload['asset_type_id'] ?? null;
+    $payloadTypeExists = $payloadTypeId !== null
+        && $apiTypes->contains(fn ($type) => (string) $type['id'] === (string) $payloadTypeId);
+    $selectedTypeId = old('asset_type_id', $payloadTypeExists ? $payloadTypeId : $defaultTypeId);
+    $selectedTypeName = $masterType['name'] ?? ($apiTypes->first()['name'] ?? null);
+
     $selected = [
-        'asset_type_id' => old('asset_type_id', $payload['asset_type_id'] ?? $matchId($apiTypes, $asset->asset_type)),
+        'asset_type_id' => $selectedTypeId,
         'api_location_id' => old('api_location_id', $payload['location_id'] ?? $matchId($apiLocations, $asset->location_label)),
         'status_id' => old('status_id', $payload['status_id'] ?? $matchId($apiStatuses, $asset->asset_status)),
         'condition_id' => old('condition_id', $payload['condition_id'] ?? $matchId($apiConditions, $asset->condition_label)),
@@ -52,7 +62,15 @@
 
                 <div class="mb-3">
                     <label class="block text-sm font-semibold text-sp-navy mb-1">Tipe Aset (API)</label>
-                    <x-searchable-select name="asset_type_id" :options="collect($apiTypes)->map(fn($t) => ['value' => $t['id'], 'label' => $t['name']])" :selected="$selected['asset_type_id']" placeholder="— Pilih —" />
+                    @if($selectedTypeId)
+                        <input type="hidden" name="asset_type_id" value="{{ $selectedTypeId }}">
+                        <div class="w-full text-sm px-3 py-2 border border-gray-200 bg-gray-50 rounded-md font-semibold text-sp-navy">
+                            {{ $selectedTypeName ?: 'F/A PERALATAN KOMPUTER' }}
+                        </div>
+                        <p class="mt-1 text-[11px] text-gray-500">Terkunci: aplikasi ini hanya mengelola aset tipe tersebut di master assets_rs.</p>
+                    @else
+                        <x-searchable-select name="asset_type_id" :options="collect($apiTypes)->map(fn($t) => ['value' => $t['id'], 'label' => $t['name']])" :selected="$selectedTypeId" placeholder="— Pilih —" />
+                    @endif
                 </div>
 
                 <div class="mb-3">
@@ -134,11 +152,6 @@
                 <x-searchable-select name="current_organization_unit_id" label="Unit Kerja PM"
                     :options="$units->map(fn($u) => ['value' => $u->id, 'label' => $u->name])"
                     :selected="old('current_organization_unit_id', $asset->current_organization_unit_id)" placeholder="Pilih unit..." />
-
-                <div class="mb-3">
-                    <label class="block text-sm font-semibold text-sp-navy mb-1">Kondisi Fisik PM</label>
-                    <x-searchable-select name="physical_condition" :options="collect($physicalConditions)->map(fn($c) => ['value' => $c, 'label' => $c])" :selected="old('physical_condition', $asset->physical_condition)" placeholder="—" />
-                </div>
 
                 <div class="mb-3">
                     <label class="block text-sm font-semibold text-sp-navy mb-1">Status Garansi</label>

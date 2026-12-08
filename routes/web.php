@@ -225,11 +225,9 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
     });
 
     Route::middleware('permission:schedule.manage')->group(function () {
-        Route::post('schedules', [MaintenanceScheduleController::class, 'store'])->name('schedules.store');
         Route::put('schedules/{schedule}', [MaintenanceScheduleController::class, 'update'])->name('schedules.update');
         Route::delete('schedules/{schedule}', [MaintenanceScheduleController::class, 'destroy'])->name('schedules.destroy');
         Route::post('schedules/bulk-assign', [MaintenanceScheduleController::class, 'bulkAssign'])->name('schedules.bulk-assign');
-        Route::post('schedules/generate', [MaintenanceScheduleController::class, 'generate'])->name('schedules.generate');
     });
 
     // ===== Tindak Lanjut =====

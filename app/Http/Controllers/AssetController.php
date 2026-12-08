@@ -62,6 +62,7 @@ class AssetController extends Controller
             'search' => $search,
             'types' => DeviceType::where('is_active', true)->orderBy('sort_order')->get(),
             'options' => $this->inventory->options(),
+            'assetTypeName' => $this->inventory->assetTypeName(),
         ]);
     }
 
@@ -222,6 +223,7 @@ class AssetController extends Controller
             'dbUsers' => $this->safeUsers(),
             'handovers' => $handovers,
             'handoverError' => $handoverError,
+            'assetTypeName' => $this->inventory->assetTypeName(),
         ]);
     }
 
@@ -298,8 +300,9 @@ class AssetController extends Controller
             'locations' => Location::where('is_active', true)->orderBy('name')->get(),
             'units' => OrganizationUnit::where('is_active', true)->orderBy('name')->get(),
             'options' => $this->inventory->options(),
+            'masterAssetType' => $this->inventory->masterAssetType(),
             'dbUsers' => $this->safeUsers(),
-            'conditions' => self::CONDITIONS,
+            'physicalConditions' => self::CONDITIONS,
             'warrantyStatuses' => self::WARRANTY_STATUSES,
             'groups' => $this->fields->groupsFor('asset', $asset),
             'values' => $values,

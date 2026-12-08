@@ -71,7 +71,7 @@
                 <div><div class="text-[11px] uppercase font-semibold text-gray-400">Asset Number</div><div class="font-mono">{{ $asset->asset_number ?: '—' }}</div></div>
                 <div><div class="text-[11px] uppercase font-semibold text-gray-400">Nomor PO</div><div class="font-mono">{{ $asset->po ?: '—' }}</div></div>
                 <div><div class="text-[11px] uppercase font-semibold text-gray-400">Nama Aset</div><div class="font-semibold">{{ $asset->asset_name ?: '—' }}</div></div>
-                <div><div class="text-[11px] uppercase font-semibold text-gray-400">Tipe (master API)</div><div>{{ $asset->asset_type ?: '—' }}</div></div>
+                <div><div class="text-[11px] uppercase font-semibold text-gray-400">Tipe (master API)</div><div>{{ $asset->asset_type ?: $assetTypeName }}</div></div>
                 <div><div class="text-[11px] uppercase font-semibold text-gray-400">Jenis Perangkat PM</div><div class="font-semibold">{{ $asset->deviceType?->name ?: 'Belum diisi' }}</div></div>
                 <div><div class="text-[11px] uppercase font-semibold text-gray-400">Hostname</div><div class="font-semibold">{{ $asset->hostname ?: '—' }}</div></div>
                 <div><div class="text-[11px] uppercase font-semibold text-gray-400">Serial Number</div><div class="font-mono">{{ $asset->serial_number ?: '—' }}</div></div>

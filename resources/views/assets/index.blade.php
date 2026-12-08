@@ -8,6 +8,7 @@
         <x-slot name="title">Master Aset</x-slot>
         <x-slot name="subtitle">
             Data master dari API assets_rs · {{ number_format($total, 0, ',', '.') }} aset
+            · <span class="font-semibold text-sp-navy">{{ $assetTypeName }}</span>
             @if($source === 'api')
                 <span class="ml-1 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600"><i class="bi bi-cloud-check"></i> tersinkron</span>
             @else
@@ -40,15 +41,6 @@
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Pencarian</label>
                 <input type="text" name="q" value="{{ $search }}" placeholder="Kode, nama aset, PIC, lokasi, serial..."
                        class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sp-primary/20 focus:border-sp-primary">
-            </div>
-            <div>
-                <label class="block text-xs font-semibold text-gray-600 mb-1">Tipe</label>
-                <select name="asset_type_id" class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md">
-                    <option value="">Semua tipe</option>
-                    @foreach($options['assetTypes'] as $type)
-                        <option value="{{ $type['id'] }}" {{ (string) request('asset_type_id') === (string) $type['id'] ? 'selected' : '' }}>{{ $type['name'] }}</option>
-                    @endforeach
-                </select>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Status aset</label>

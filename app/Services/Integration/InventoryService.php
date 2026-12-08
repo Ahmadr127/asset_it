@@ -35,6 +35,39 @@ class InventoryService
     }
 
     /**
+     * Kunci tipe untuk endpoint /api/assets/tipe/{tipe} di assets_rs.
+     */
+    public function assetTypeKey(): string
+    {
+        return (string) config('services.assets_api.asset_type', 'komputer');
+    }
+
+    /**
+     * Nama tipe aset master yang dikelola aplikasi ini.
+     */
+    public function assetTypeName(): string
+    {
+        return (string) config('services.assets_api.asset_type_name', 'F/A PERALATAN KOMPUTER');
+    }
+
+    /**
+     * Tipe aset master yang dipakai form (id + nama).
+     *
+     * @return array{id: ?int, name: string}
+     */
+    public function masterAssetType(): array
+    {
+        $name = $this->assetTypeName();
+        $types = collect($this->options()['assetTypes'] ?? []);
+        $type = $types->firstWhere('name', $name) ?? $types->first();
+
+        return [
+            'id' => isset($type['id']) ? (int) $type['id'] : null,
+            'name' => $type['name'] ?? $name,
+        ];
+    }
+
+    /**
      * Ambil opsi master dari API + unit/user db_user.
      *
      * @return array<string, Collection|array>
@@ -68,13 +101,19 @@ class InventoryService
             // db_user tidak tersedia; dropdown kosong.
         }
 
+        $types = collect($data['types'] ?? []);
+        $scopedTypes = $types
+            ->filter(fn ($type) => ($type['name'] ?? null) === $this->assetTypeName())
+            ->values();
+
         return [
             'locations' => collect($data['locations'] ?? []),
             'statuses' => collect($data['statuses'] ?? []),
             'conditions' => collect($data['conditions'] ?? []),
             'vendors' => collect($data['vendors'] ?? []),
             'brands' => collect($data['brands'] ?? []),
-            'assetTypes' => collect($data['types'] ?? []),
+            // Form & filter hanya menampilkan tipe yang dikelola aplikasi ini.
+            'assetTypes' => $scopedTypes->isNotEmpty() ? $scopedTypes : $types,
             'units' => $units,
             'users' => $users,
         ];
@@ -107,7 +146,6 @@ class InventoryService
 
             $params = [
                 'q' => $filters['search'] ?? null,
-                'asset_type_id' => $filters['asset_type_id'] ?? null,
                 'status_id' => $filters['status_id'] ?? null,
                 'condition_id' => $filters['condition_id'] ?? null,
                 'location_id' => $filters['api_location_id'] ?? null,
@@ -120,7 +158,7 @@ class InventoryService
                 'per_page' => $perPage,
             ];
 
-            $response = $this->api->listAssets($params);
+            $response = $this->api->listAssetsByType($this->assetTypeKey(), $params);
             $rows = collect($response['data'] ?? []);
             $meta = $response['meta'] ?? [];
 
@@ -166,7 +204,7 @@ class InventoryService
         }
 
         try {
-            $response = $this->api->listAssets(['page' => 1, 'per_page' => 5]);
+            $response = $this->api->listAssetsByType($this->assetTypeKey(), ['page' => 1, 'per_page' => 1]);
 
             return (int) ($response['meta']['total'] ?? Asset::count());
         } catch (Throwable) {
@@ -188,7 +226,6 @@ class InventoryService
 
         $params = [
             'q' => $filters['search'] ?? null,
-            'asset_type_id' => $filters['asset_type_id'] ?? null,
             'status_id' => $filters['status_id'] ?? null,
             'condition_id' => $filters['condition_id'] ?? null,
             'location_id' => $filters['api_location_id'] ?? null,
@@ -204,7 +241,7 @@ class InventoryService
         $lastPage = 1;
 
         do {
-            $response = $this->api->listAssets($params + ['page' => $page, 'per_page' => 100]);
+            $response = $this->api->listAssetsByType($this->assetTypeKey(), $params + ['page' => $page, 'per_page' => 100]);
             $batch = collect($response['data'] ?? []);
 
             if ($batch->isEmpty()) {
@@ -244,7 +281,7 @@ class InventoryService
                 ]);
         }
 
-        $response = $this->api->listAssets([
+        $response = $this->api->listAssetsByType($this->assetTypeKey(), [
             'q' => $term !== '' ? $term : null,
             'page' => 1,
             'per_page' => min(max($limit, 5), 100),
@@ -375,7 +412,7 @@ class InventoryService
             return $this->refresh($existing);
         }
 
-        $response = $this->api->getAsset($externalId);
+        $response = $this->api->getAssetByType($this->assetTypeKey(), $externalId);
         $apiAsset = $response['data'] ?? $response;
 
         if (! is_array($apiAsset) || ! isset($apiAsset['id'])) {
@@ -452,6 +489,7 @@ class InventoryService
         $search = trim((string) ($filters['search'] ?? ''));
 
         $query = Asset::with(['deviceType', 'currentLocation'])
+            ->where('asset_type', $this->assetTypeName())
             ->when($search !== '', fn ($q) => $q->where(function ($query) use ($search) {
                 $query->where('asset_code', 'like', "%{$search}%")
                     ->orWhere('hostname', 'like', "%{$search}%")
@@ -602,7 +640,7 @@ class InventoryService
         }
 
         try {
-            $response = $this->api->getAsset($asset->external_id);
+            $response = $this->api->getAssetByType($this->assetTypeKey(), $asset->external_id);
             $apiAsset = $response['data'] ?? $response;
 
             if (is_array($apiAsset) && isset($apiAsset['id'])) {
@@ -774,6 +812,7 @@ class InventoryService
     private function payload(array $data, ?Asset $asset = null): array
     {
         $snapshot = $asset?->api_payload ?? [];
+        $masterTypeId = $this->masterAssetType()['id'];
 
         $payload = [
             // API assets_rs memakai nama field `nama_fixed_asset`.
@@ -785,7 +824,8 @@ class InventoryService
             'serial_number' => $this->nullIfBlank($data['serial_number'] ?? $asset?->serial_number),
             'brand' => $this->nullIfBlank($data['brand'] ?? $asset?->brand),
             'vendor' => $this->nullIfBlank($data['vendor'] ?? $asset?->vendor),
-            'asset_type_id' => $this->nullableInt($data['asset_type_id'] ?? $snapshot['asset_type_id'] ?? null),
+            // Aplikasi ini hanya menulis aset bertipe F/A PERALATAN KOMPUTER.
+            'asset_type_id' => $masterTypeId ?? $this->nullableInt($data['asset_type_id'] ?? $snapshot['asset_type_id'] ?? null),
             'location_id' => $this->nullableInt($data['api_location_id'] ?? $snapshot['location_id'] ?? null),
             'status_id' => $this->nullableInt($data['status_id'] ?? $snapshot['status_id'] ?? null),
             'condition_id' => $this->nullableInt($data['condition_id'] ?? $snapshot['condition_id'] ?? null),
