@@ -141,12 +141,15 @@
                             @if($detailUrl)
                                 <a href="{{ $detailUrl }}" class="text-white bg-sp-primary hover:bg-sp-primary/80 text-xs font-semibold py-1 px-2 rounded-md">Detail</a>
                             @endif
-                            @if($asset->id && auth()->user()->hasPermission('maintenance.create'))
-                                <a href="{{ route('maintenance.create', ['asset_id' => $asset->id]) }}" class="text-white bg-emerald-500 hover:bg-emerald-500/80 text-xs font-semibold py-1 px-2 rounded-md">Maintenance</a>
-                            @endif
                             @php
                                 $activePlan = in_array($asset->plan_status ?? '', ['Terjadwal', 'Dalam Proses', 'Ditunda'], true);
                             @endphp
+                            {{-- Maintenance hanya untuk plan berstatus Terjadwal:
+                                 plan Ditunda belum boleh dikerjakan, dan plan
+                                 Dibatalkan/Selesai tidak boleh membuat record baru. --}}
+                            @if($asset->id && ($asset->plan_status ?? null) === 'Terjadwal' && auth()->user()->hasPermission('maintenance.create'))
+                                <a href="{{ route('maintenance.create', ['asset_id' => $asset->id]) }}" class="text-white bg-emerald-500 hover:bg-emerald-500/80 text-xs font-semibold py-1 px-2 rounded-md">Maintenance</a>
+                            @endif
                             @if($activePlan && auth()->user()->hasPermission('plan.cancel'))
                                 <form action="{{ $asset->id ? route('assets.plan.cancel', $asset->id) : route('assets.external.plan.cancel', $asset->external_id) }}" method="POST" class="inline" onsubmit="return confirm('Batalkan plan bulan ini?')">
                                     @csrf

@@ -169,7 +169,10 @@
                             </td>
                             <td class="px-3 py-2">
                                 <div class="flex items-center gap-2 whitespace-nowrap">
-                                    @if(! $sudahRealisasi && auth()->user()->hasPermission('maintenance.create'))
+                                    {{-- Maintenance hanya untuk plan berstatus Terjadwal.
+                                         Plan Dibatalkan/Ditunda/Selesai tidak boleh
+                                         menghasilkan record baru dari sini. --}}
+                                    @if($plan->status === 'Terjadwal' && ! $sudahRealisasi && auth()->user()->hasPermission('maintenance.create'))
                                         <a href="{{ route('maintenance.create', ['asset_id' => $plan->asset_id, 'plan_id' => $plan->id]) }}"
                                            class="text-emerald-600 text-xs font-semibold hover:underline">Maintenance</a>
                                     @endif

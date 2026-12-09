@@ -18,7 +18,10 @@
             <a href="{{ route('assets.index') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-gray-600 border border-gray-300 rounded-md bg-white hover:bg-gray-50">
                 <i class="bi bi-arrow-left"></i> Kembali
             </a>
-            @if(auth()->user()->hasPermission('maintenance.create'))
+            {{-- Maintenance hanya untuk aset yang punya plan berstatus Terjadwal.
+                 Maintenance ad-hoc tanpa plan tetap bisa dibuat dari menu
+                 Maintenance (tombol "Buat Maintenance"). --}}
+            @if(auth()->user()->hasPermission('maintenance.create') && $asset->plans->contains('status', 'Terjadwal'))
                 <a href="{{ route('maintenance.create', ['asset_id' => $asset->id]) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-white rounded-md bg-emerald-600 hover:bg-emerald-700">
                     <i class="bi bi-clipboard-plus"></i> Buat Maintenance
                 </a>
