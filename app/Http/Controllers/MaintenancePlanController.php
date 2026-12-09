@@ -183,7 +183,6 @@ class MaintenancePlanController extends Controller
     {
         $data = $request->validate([
             'status' => ['required', 'in:'.implode(',', self::STATUSES)],
-            'notes' => ['nullable', 'string', 'max:255'],
         ]);
 
         $data['updated_by'] = $request->user()->id;

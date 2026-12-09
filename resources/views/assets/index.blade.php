@@ -35,7 +35,7 @@
             </div>
         @endif
 
-        {{-- Filter mengikuti pm-it lama: q, tipe, status, kondisi, lokasi, unit PIC, PIC, status PIC, rentang efektif --}}
+        {{-- Filter: q, status aset, kondisi, lokasi, status PIC. --}}
         <form method="GET" class="px-4 py-3 border-b border-gray-100 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2 items-end">
             <div class="xl:col-span-2">
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Pencarian</label>
@@ -70,40 +70,12 @@
                 </select>
             </div>
             <div>
-                <label class="block text-xs font-semibold text-gray-600 mb-1">Unit PIC</label>
-                <select name="unit_id" class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md">
-                    <option value="">Semua unit</option>
-                    @foreach($options['units'] as $unit)
-                        <option value="{{ $unit->id }}" {{ (string) request('unit_id') === (string) $unit->id ? 'selected' : '' }}>{{ $unit->nama_unit }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div>
-                <label class="block text-xs font-semibold text-gray-600 mb-1">PIC</label>
-                <select name="pic_user_id" class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md">
-                    <option value="">Semua PIC</option>
-                    @foreach($options['users'] as $user)
-                        <option value="{{ $user->id }}" {{ (string) request('pic_user_id') === (string) $user->id ? 'selected' : '' }}>
-                            {{ $user->nama_lengkap }}{{ $user->nama_unit ? ' — '.$user->nama_unit : '' }}
-                        </option>
-                    @endforeach
-                </select>
-            </div>
-            <div>
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Status PIC</label>
                 <select name="pic_status" class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md">
                     <option value="">Semua</option>
                     <option value="linked" {{ request('pic_status') === 'linked' ? 'selected' : '' }}>Terhubung</option>
                     <option value="unlinked" {{ request('pic_status') === 'unlinked' ? 'selected' : '' }}>Teks lama</option>
                 </select>
-            </div>
-            <div>
-                <label class="block text-xs font-semibold text-gray-600 mb-1">Efektif mulai dari</label>
-                <input type="date" name="date_from" value="{{ request('date_from') }}" class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md">
-            </div>
-            <div>
-                <label class="block text-xs font-semibold text-gray-600 mb-1">s.d.</label>
-                <input type="date" name="date_to" value="{{ request('date_to') }}" class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md">
             </div>
             <div class="flex items-center gap-2">
                 <button class="px-3 py-1.5 text-sm font-semibold text-white rounded-md bg-sp-primary hover:bg-sp-primary-dark"><i class="bi bi-funnel"></i> Terapkan</button>
@@ -167,10 +139,10 @@
                     <td class="px-4 py-2.5">
                         <div class="flex items-center gap-2 whitespace-nowrap">
                             @if($detailUrl)
-                                <a href="{{ $detailUrl }}" class="text-sp-primary hover:underline text-xs font-semibold">Detail</a>
+                                <a href="{{ $detailUrl }}" class="text-white bg-sp-primary hover:bg-sp-primary/80 text-xs font-semibold py-1 px-2 rounded-md">Detail</a>
                             @endif
                             @if($asset->id && auth()->user()->hasPermission('maintenance.create'))
-                                <a href="{{ route('maintenance.create', ['asset_id' => $asset->id]) }}" class="text-emerald-600 hover:underline text-xs font-semibold">Maintenance</a>
+                                <a href="{{ route('maintenance.create', ['asset_id' => $asset->id]) }}" class="text-white bg-emerald-500 hover:bg-emerald-500/80 text-xs font-semibold py-1 px-2 rounded-md">Maintenance</a>
                             @endif
                             @php
                                 $activePlan = in_array($asset->plan_status ?? '', ['Terjadwal', 'Dalam Proses', 'Ditunda'], true);
@@ -178,17 +150,14 @@
                             @if($activePlan && auth()->user()->hasPermission('plan.cancel'))
                                 <form action="{{ $asset->id ? route('assets.plan.cancel', $asset->id) : route('assets.external.plan.cancel', $asset->external_id) }}" method="POST" class="inline" onsubmit="return confirm('Batalkan plan bulan ini?')">
                                     @csrf
-                                    <button class="text-red-600 hover:underline text-xs font-semibold">Batalkan</button>
+                                    <button class="text-white bg-red-500 hover:bg-red-500/80 text-xs font-semibold py-1 px-2 rounded-md">Batalkan</button>
                                 </form>
-                            @elseif(auth()->user()->hasPermission('plan.assign'))
+                            @elseif(! $activePlan && auth()->user()->hasPermission('plan.assign'))
                                 <button type="button"
-                                    class="text-blue-600 hover:underline text-xs font-semibold"
+                                    class="rounded-md bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
                                     onclick="assignPlan('{{ $asset->id ? route('assets.plan.assign', $asset->id) : route('assets.external.plan.assign', $asset->external_id) }}')">
-                                    Assign
+                                    Buat Plan
                                 </button>
-                            @endif
-                            @if($asset->plan_status)
-                                <span class="text-[10px] text-gray-400">{{ $asset->plan_status }}</span>
                             @endif
                         </div>
                     </td>
@@ -198,12 +167,58 @@
     </x-card>
     @if(auth()->user()->hasPermission('plan.assign'))
         <form id="assignActionForm" method="POST" class="hidden">@csrf</form>
+
+        <div x-data="{
+                open: false,
+                action: '',
+                confirmAssign() {
+                    const form = document.getElementById('assignActionForm');
+                    form.action = this.action;
+                    form.submit();
+                }
+            }"
+            @open-assign-plan.window="open = true; action = $event.detail.action"
+            @keydown.escape.window="open = false"
+            x-cloak>
+            <div x-show="open" x-transition.opacity
+                 class="fixed inset-0 z-50 bg-gray-900/60 backdrop-blur-sm"
+                 @click="open = false"></div>
+
+            <div x-show="open"
+                 x-transition:enter="transition ease-out duration-200"
+                 x-transition:enter-start="opacity-0 scale-95"
+                 x-transition:enter-end="opacity-100 scale-100"
+                 x-transition:leave="transition ease-in duration-150"
+                 x-transition:leave-start="opacity-100 scale-100"
+                 x-transition:leave-end="opacity-0 scale-95"
+                 class="fixed inset-0 z-50 flex items-center justify-center p-4"
+                 @click.self="open = false">
+                <div class="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl"
+                     role="dialog" aria-modal="true" aria-labelledby="assign-plan-title">
+                    <div class="flex items-start gap-3 p-5">
+                        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-600">
+                            <i class="bi bi-calendar-plus text-xl"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 id="assign-plan-title" class="text-base font-bold text-sp-navy">Buat Plan Maintenance</h3>
+                            <p class="mt-1 text-sm text-gray-500">Masukkan aset ke plan bulan ini?</p>
+                        </div>
+                    </div>
+                    <div class="flex justify-end gap-2 border-t border-gray-100 bg-gray-50 px-5 py-3">
+                        <button type="button"
+                                class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 hover:bg-gray-100"
+                                @click="open = false">Batal</button>
+                        <button type="button"
+                                class="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                                @click="confirmAssign(); open = false">Buat Plan</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <script>
             function assignPlan(action) {
-                if (!confirm('Masukkan aset ke plan?')) return;
-                const f = document.getElementById('assignActionForm');
-                f.action = action;
-                f.submit();
+                window.dispatchEvent(new CustomEvent('open-assign-plan', { detail: { action } }));
             }
         </script>
     @endif

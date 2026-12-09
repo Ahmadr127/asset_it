@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Asset;
-use App\Models\DeviceType;
 use App\Models\FollowUpAction;
 use App\Models\MaintenanceRecord;
 use App\Models\MaintenancePlan;
@@ -13,7 +11,6 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
@@ -44,20 +41,14 @@ class DashboardController extends Controller
             ->whereMonth('maintenance_date', today()->month)
             ->whereYear('maintenance_date', today()->year)
             ->count();
-        $pendingApproval = MaintenanceRecord::where('approval_status', 'Menunggu Persetujuan')->count();
+        $targetThisMonth = MaintenanceTarget::forPeriod(today()->format('Y-m'))?->target ?? 0;
 
         $stats = [
             ['label' => 'Total Aset', 'value' => $totalAssets, 'icon' => 'bi-pc-display', 'color' => 'bg-sp-primary', 'route' => 'assets.index'],
             ['label' => 'Maintenance Bulan Ini', 'value' => $maintenanceThisMonth, 'icon' => 'bi-clipboard-check', 'color' => 'bg-emerald-500', 'route' => 'maintenance.index'],
+            ['label' => 'Target Bulan Ini', 'value' => $targetThisMonth, 'icon' => 'bi-bullseye', 'color' => 'bg-amber-500', 'route' => 'plans.index'],
             ['label' => 'Tindak Lanjut Terbuka', 'value' => $openFollowUps, 'icon' => 'bi-tools', 'color' => 'bg-orange-500', 'route' => 'follow-ups.index'],
-            ['label' => 'Menunggu Approval', 'value' => $pendingApproval, 'icon' => 'bi-shield-check', 'color' => 'bg-indigo-500', 'route' => 'maintenance.index'],
         ];
-
-        $health = Asset::select('current_health_status', DB::raw('count(*) as total'))
-            ->groupBy('current_health_status')
-            ->pluck('total', 'current_health_status');
-
-        $byType = DeviceType::withCount('assets')->orderBy('sort_order')->get();
 
         $chartLabels = [];
         $chartTargets = [];
@@ -157,7 +148,7 @@ class DashboardController extends Controller
         $recentRecords = $recentRecordsQuery->latest('maintenance_date')->latest('id')->limit(5)->get();
 
         return view('dashboard', compact(
-            'user', 'stats', 'health', 'byType', 'chartLabels', 'chartData', 'chartTargets', 'chartActuals', 'chartPlans', 'chartActualDetails', 'monthAssets', 'recentRecords', 'recentTotal', 'upcoming', 'selectedMonth', 'monthStart', 'monthTargetValue', 'monthActualValue', 'monthProgress'
+            'user', 'stats', 'chartLabels', 'chartData', 'chartTargets', 'chartActuals', 'chartPlans', 'chartActualDetails', 'monthAssets', 'recentRecords', 'recentTotal', 'upcoming', 'selectedMonth', 'monthStart', 'monthTargetValue', 'monthActualValue', 'monthProgress'
         ));
     }
 }

@@ -253,7 +253,7 @@ Fitur pendukung:
   navigasi bulan, filter bulan.
 - **Target bulanan** (`plan.target`): `maintenance_targets.period`, realisasi =
   `COUNT(maintenance_records WHERE status='Selesai' AND maintenance_date dalam periode)`.
-- Edit plan (**status/catatan saja**; input tanggal dihapus), hapus plan (`plan.manage`).
+- Edit plan (**status saja**; input tanggal dan catatan dihapus), hapus plan (`plan.manage`).
 - Generate/tambah manual **sudah dihapus** sesuai keputusan; plan hanya lahir dari Assign.
 
 **Semantik tanggal (penting).**
@@ -300,10 +300,9 @@ Tidak ada penolakan (reject) atau alur balik ke Draft; approver bebas menyetujui
 |---|---|---|
 | Total Aset | `InventoryService::countForDashboard()` (cache 5 menit) | master API |
 | Maintenance Bulan Ini | `maintenance_records` status Selesai, bulan berjalan | — |
+| Target Bulan Ini | `maintenance_targets.target` untuk bulan berjalan | — |
 | Tindak Lanjut Terbuka | `follow_up_actions` status ∉ (Selesai, Dibatalkan) | — |
-| Menunggu Approval | `maintenance_records.approval_status` | — |
 | Target vs Realisasi 6 bulan | `maintenance_targets` + record Selesai | 6 bulan terakhir, tidak ikut filter bulan |
-| Kesehatan Aset | tabel `assets` (`current_health_status`) + `DeviceType::withCount` | — |
 | Card Target (kiri) | `MaintenanceTarget::forPeriod($selectedMonth)` | ikut filter bulan; judul card = angka target |
 | Card Realisasi (kanan) | `MaintenanceTarget::actualForPeriod($selectedMonth)` | ikut filter bulan; judul card = angka realisasi |
 
@@ -358,7 +357,7 @@ Aturan pengganti:
 | Tanggal plan / pengelompokan bulan | `created_at` (waktu plan dibuat) |
 | Tanggal realisasi di kalender | `maintenance_date` record `Selesai` |
 | Tenggat / jatuh tempo / terlambat | **tidak ada** — logic dan kartunya dihapus; `assets.next_maintenance_date` tetap informasi jadwal berikutnya |
-| Tampilan kolom tanggal plan | label **"dibuat"**; input tanggal di form edit dihapus |
+| Tampilan kolom tanggal plan | dua kolom terpisah: **Dibuat** (`created_at`) dan **Realisasi** (`maintenance_date` record); input tanggal di form edit dihapus |
 
 Perubahan kode yang menyertainya:
 
@@ -374,8 +373,9 @@ Perubahan kode yang menyertainya:
 - `MaintenanceController::resolvePlanId()` — mencari plan aktif aset tanpa filter bulan.
 - `DashboardController` — kartu **Jatuh Tempo** dan **Terlambat** dihapus
   beserta query `$dueSoon`/`$late`; chart/tooltip plan memakai `created_at`.
-- View `plans/index`, `dashboard`, `assets/show` — tanggal memakai `created_at`
-  dengan label "dibuat"; `planned_date` tidak direferensikan lagi.
+- View `plans/index`, `dashboard`, `assets/show` — kolom **Dibuat** memakai
+  `created_at`; `plans/index` dan `dashboard` menampilkan **Realisasi** sebagai
+  kolom terpisah, bukan digabung; `planned_date` tidak direferensikan lagi.
 
 Verifikasi (2026-12-09): migrasi berhasil di PostgreSQL, kolom & index lama hilang,
 7 plan/3 record utuh, semua halaman utama 200, `inPeriod` cocok dengan dashboard
@@ -580,4 +580,4 @@ sehingga bug P0-1/P0-2 tidak terdeteksi.
 | Assign | `POST /assets/{id}/plan` | `maintenance_plans` (`created_at` = sekarang, status Terjadwal) | — |
 | Cancel | `POST /assets/{id}/plan/cancel` | `maintenance_plans.status = Dibatalkan` | predikat sama dengan Assign |
 | Target | `PUT /plans/target` | `maintenance_targets` | `created_by` tertimpa |
-| Edit plan | `PUT /plans/{id}` | `maintenance_plans` | status & catatan (input tanggal dihapus); bisa set status apa pun (bypass `plan.cancel`) |
+| Edit plan | `PUT /plans/{id}` | `maintenance_plans` | status saja (input tanggal & catatan dihapus); bisa set status apa pun (bypass `plan.cancel`) |

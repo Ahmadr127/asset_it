@@ -38,72 +38,28 @@
         @endforeach
     </div>
 
-    <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <div class="xl:col-span-2">
-            <x-card title="Tren Maintenance Selesai" subtitle="Batang abu-abu = target bulanan (hover: daftar plan yang sudah dibuat) · Batang hijau = maintenance yang benar-benar selesai (hover: daftar record)">
-                <x-chart
-                    type="bar"
-                    :labels="$chartLabels"
-                    :datasets="[[
-                        'label' => 'Target',
-                        'data' => $chartTargets,
-                        'backgroundColor' => 'rgba(156, 163, 175, 0.5)',
-                        'borderColor' => '#9ca3af',
-                        'borderWidth' => 1,
-                        'borderRadius' => 4,
-                    ], [
-                        'label' => 'Realisasi',
-                        'data' => $chartData,
-                        'backgroundColor' => 'rgba(0, 119, 116, 0.65)',
-                        'borderColor' => '#007774',
-                        'borderWidth' => 1,
-                        'borderRadius' => 4,
-                    ]]"
-                    :height="260"
-                />
-            </x-card>
-        </div>
-
-        <x-card title="Kesehatan Aset" subtitle="Status evaluasi terakhir">
-            <div class="space-y-2">
-                @foreach([
-                    'BAIK' => ['Baik', 'bg-emerald-500'],
-                    'PERHATIAN' => ['Perhatian', 'bg-amber-500'],
-                    'KRITIS' => ['Kritis', 'bg-red-500'],
-                    'BELUM_DIEVALUASI' => ['Belum Dievaluasi', 'bg-gray-400'],
-                ] as $status => [$label, $color])
-                    @php
-                        $count = (int) ($health[$status] ?? 0);
-                        $healthTotal = max(1, (int) $health->sum());
-                        $percent = round($count / $healthTotal * 100);
-                    @endphp
-                    <div>
-                        <div class="flex items-center justify-between text-xs mb-1">
-                            <span class="font-semibold text-gray-600">{{ $label }}</span>
-                            <span class="text-gray-500">{{ $count }} aset</span>
-                        </div>
-                        <div class="h-2 rounded-full bg-gray-100 overflow-hidden">
-                            <div class="h-full {{ $color }}" style="width: {{ $percent }}%"></div>
-                        </div>
-                    </div>
-                @endforeach
-            </div>
-
-            <div class="mt-4 pt-3 border-t border-gray-100">
-                <div class="text-[11px] uppercase font-semibold text-gray-400 mb-1">Aset per Jenis</div>
-                <div class="space-y-1">
-                    @forelse($byType as $type)
-                        <div class="flex items-center justify-between text-xs">
-                            <span><i class="bi {{ $type->icon ?: 'bi-hdd-stack' }}"></i> {{ $type->name }}</span>
-                            <span class="font-semibold">{{ $type->assets_count }}</span>
-                        </div>
-                    @empty
-                        <p class="text-xs text-gray-400">Belum ada jenis perangkat.</p>
-                    @endforelse
-                </div>
-            </div>
-        </x-card>
-    </div>
+    <x-card title="Tren Maintenance Selesai" subtitle="Batang abu-abu = target bulanan (hover: daftar plan yang sudah dibuat) · Batang hijau = maintenance yang benar-benar selesai (hover: daftar record)">
+        <x-chart
+            type="bar"
+            :labels="$chartLabels"
+            :datasets="[[
+                'label' => 'Target',
+                'data' => $chartTargets,
+                'backgroundColor' => 'rgba(156, 163, 175, 0.5)',
+                'borderColor' => '#9ca3af',
+                'borderWidth' => 1,
+                'borderRadius' => 4,
+            ], [
+                'label' => 'Realisasi',
+                'data' => $chartData,
+                'backgroundColor' => 'rgba(0, 119, 116, 0.65)',
+                'borderColor' => '#007774',
+                'borderWidth' => 1,
+                'borderRadius' => 4,
+            ]]"
+            :height="260"
+        />
+    </x-card>
 
     @php
         $prevMonth = $monthStart->copy()->subMonth()->format('Y-m');
@@ -146,17 +102,16 @@
                     <a href="{{ route('plans.index', ['month' => $selectedMonth]) }}" class="text-xs font-semibold text-sp-primary hover:underline">Lihat semua</a>
                 @endif
             </x-slot>
-            <x-table :columns="['Dibuat / Realisasi', 'Aset', 'Pengguna', 'Status']" empty="Tidak ada plan pada bulan ini.">
+            <x-table :columns="['Dibuat', 'Realisasi', 'Aset', 'Pengguna', 'Status']" empty="Tidak ada plan pada bulan ini.">
                 @foreach($upcoming as $plan)
                     @php $record = $plan->resolvedRecord(); @endphp
                     <tr class="hover:bg-gray-50">
+                        <td class="px-4 py-2.5 text-xs">{{ $plan->created_at?->format('d/m/Y') ?? '—' }}</td>
                         <td class="px-4 py-2.5 text-xs">
                             @if($record?->maintenance_date)
                                 <span class="text-emerald-700 font-semibold">{{ $record->maintenance_date->format('d/m/Y') }}</span>
-                                <div class="text-[10px] text-gray-400">realisasi</div>
                             @else
-                                {{ $plan->created_at?->format('d/m/Y') ?? '—' }}
-                                <div class="text-[10px] text-gray-400">dibuat</div>
+                                <span class="text-gray-400">—</span>
                             @endif
                         </td>
                         <td class="px-4 py-2.5">

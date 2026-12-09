@@ -212,8 +212,9 @@ komponen `x-chart`, `x-card`.
   `cancel()` juga tanpa filter bulan.
 - [x] **T4.14** `assign()` hanya me-reaktivasi plan `Dibatalkan` yang dibuat bulan
   berjalan; selain itu membuat plan baru agar muncul di bulan sekarang.
-- [x] **T4.15** Hapus input/validasi tanggal di form plan; kolom tabel menjadi
-  **"Dibuat / Realisasi"** dengan label kecil "dibuat" untuk `created_at`.
+- [x] **T4.15** Hapus input/validasi tanggal di form plan; kolom tabel dipisah
+  menjadi **Dibuat** (`created_at`) dan **Realisasi** (`maintenance_date`),
+  tidak digabung dalam satu kolom.
 - [x] **T4.16** Dashboard: kartu **Jatuh Tempo** dan **Terlambat** dihapus
   beserta query `$dueSoon`/`$late`; chart/tooltip plan memakai `created_at`.
 - [x] **T4.17** Verifikasi: migrasi PostgreSQL sukses, 7 plan/3 record utuh, semua
