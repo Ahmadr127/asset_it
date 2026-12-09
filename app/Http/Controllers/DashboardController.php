@@ -60,6 +60,7 @@ class DashboardController extends Controller
         $chartTargets = [];
         $chartActuals = [];
         $chartPlans = [];
+        $chartActualDetails = [];
         for ($i = 5; $i >= 0; $i--) {
             $month = today()->copy()->subMonths($i);
             $period = $month->format('Y-m');
@@ -74,6 +75,21 @@ class DashboardController extends Controller
                 ->whereMonth('planned_date', $month->month)
                 ->whereYear('planned_date', $month->year)
                 ->count();
+
+            // Rincian untuk tooltip grafik tren: dipisah per sumber supaya
+            // balok Target/Realisasi menampilkan record maintenance, bukan plan.
+            $chartActualDetails[] = MaintenanceRecord::with('asset')
+                ->where('status', 'Selesai')
+                ->whereMonth('maintenance_date', $month->month)
+                ->whereYear('maintenance_date', $month->year)
+                ->orderBy('maintenance_date')
+                ->get()
+                ->map(fn (MaintenanceRecord $r) => trim(
+                    ($r->asset?->asset_name ?: $r->asset?->asset_code ?: '#'.$r->asset_id)
+                    .' · '.$r->maintenance_no
+                    .' · '.$r->maintenance_date?->format('d/m/Y')
+                ))
+                ->all();
         }
 
         // Komposisi status evaluasi record selesai (semua waktu).
@@ -91,9 +107,14 @@ class DashboardController extends Controller
             ->orderByDesc('total')
             ->get();
 
+        // Balok hijau = REALISASI (record maintenance berstatus Selesai),
+        // bukan jumlah plan. Plan yang belum dikerjakan tidak dihitung.
         $chartData = $chartActuals;
 
-        // Aset yang di-assign per bulan (6 bulan terakhir) untuk tooltip grafik.
+        // Plan yang sudah dibuat per bulan (6 bulan terakhir) untuk tooltip
+        // balok Target. Sebelumnya hanya `source = ASSIGN`, sehingga plan hasil
+        // maintenance otomatis tidak ikut terdaftar padahal tetap dihitung
+        // sebagai plan pada bulan tersebut.
         $monthAssets = [];
         for ($i = 5; $i >= 0; $i--) {
             $month = today()->copy()->subMonths($i);
@@ -101,16 +122,26 @@ class DashboardController extends Controller
             $end = $month->copy()->endOfMonth()->toDateString();
 
             $assets = MaintenancePlan::with('asset')
-                ->whereBetween('planned_date', [$start, $end])
-                ->where('source', 'ASSIGN')
+                ->where(function ($q) use ($start, $end) {
+                    $q->whereBetween('planned_date', [$start, $end])
+                        ->orWhere(function ($q2) use ($start, $end) {
+                            $q2->whereNull('planned_date')
+                                ->whereBetween('created_at', [$start.' 00:00:00', $end.' 23:59:59']);
+                        });
+                })
+                ->orderBy('id')
                 ->get()
                 ->groupBy('asset_id');
 
             $list = [];
             foreach ($assets as $assetId => $plans) {
-                $code = $plans->first()->asset?->asset_name ?: $plans->first()->asset?->asset_code ?? ('#'.$assetId);
+                $nama = $plans->first()->asset?->asset_name ?: $plans->first()->asset?->asset_code ?? ('#'.$assetId);
+                $kode = $plans->first()->asset?->asset_code;
+                $status = $plans->pluck('status')->unique()->implode('/');
+                $label = $kode && $kode !== $nama ? "{$nama} · {$kode}" : $nama;
+
                 $count = $plans->count();
-                $list[] = $count > 1 ? "{$code} ({$count})" : $code;
+                $list[] = ($count > 1 ? "{$label} ({$count} plan)" : $label)." — {$status}";
             }
 
             $monthAssets[] = $list;
@@ -125,7 +156,7 @@ class DashboardController extends Controller
             ->orderBy('planned_date')->limit(6)->get();
 
         return view('dashboard', compact(
-            'user', 'stats', 'health', 'byType', 'chartLabels', 'chartData', 'chartTargets', 'chartActuals', 'chartPlans', 'evalComposition', 'byDeviceType', 'monthAssets', 'recentRecords', 'upcoming'
+            'user', 'stats', 'health', 'byType', 'chartLabels', 'chartData', 'chartTargets', 'chartActuals', 'chartPlans', 'chartActualDetails', 'evalComposition', 'byDeviceType', 'monthAssets', 'recentRecords', 'upcoming'
         ));
     }
 }

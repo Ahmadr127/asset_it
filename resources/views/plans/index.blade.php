@@ -47,11 +47,19 @@
                 $daysInMonth = $start->daysInMonth;
                 $firstDow = $start->dayOfWeek; // 0=Sun
 
-                // Kelompokkan per TANGGAL REALISASI. Plan yang sudah selesai
-                // ditempatkan pada hari pekerjaan dilakukan, bukan hari rencananya.
+                // Kalender HANYA menampilkan plan yang sudah terealisasi, dan
+                // ditempatkan pada TANGGAL MAINTENANCE (bukan tanggal plan).
+                // Plan yang belum dikerjakan tidak muncul di kalender; ia tetap
+                // terlihat di tampilan Tabel.
                 $byDay = collect($plans)
-                    ->filter(fn ($p) => $p->referenceDate() !== null)
-                    ->groupBy(fn ($p) => $p->referenceDate()->format('Y-m-d'));
+                    ->filter(function ($p) {
+                        $record = $p->resolvedRecord();
+
+                        return $record
+                            && $record->status === 'Selesai'
+                            && $record->maintenance_date !== null;
+                    })
+                    ->groupBy(fn ($p) => $p->resolvedRecord()->maintenance_date->format('Y-m-d'));
             @endphp
             <div class="px-4 py-3 flex items-center justify-between">
                 <a href="{{ route('plans.index', ['view' => 'calendar', 'month' => $prevMonth]) }}" class="px-3 py-1.5 text-sm font-semibold text-gray-600 border border-gray-300 rounded-md bg-white hover:bg-gray-50">&laquo; Prev</a>
@@ -70,22 +78,15 @@
                             <div class="text-xs font-semibold text-gray-700">{{ $day }}</div>
                             @foreach($items as $p)
                                 @php
-                                    $record = $p->resolvedRecord();
-                                    $tujuan = $p->asset_id
-                                        ? route('assets.show', $p->asset_id)
-                                        : null;
-                                    $warna = $p->status === 'Selesai'
-                                        ? 'bg-emerald-100 text-emerald-700'
-                                        : ($p->status === 'Dibatalkan'
-                                            ? 'bg-red-100 text-red-700'
-                                            : 'bg-sp-primary/10 text-sp-primary');
+                                    $tujuan = $p->asset_id ? route('assets.show', $p->asset_id) : null;
+                                    $nama = $p->asset?->asset_name ?: ($p->asset?->asset_code ?? '—');
+                                    $kode = $p->asset?->asset_code;
                                 @endphp
                                 <a @if($tujuan) href="{{ $tujuan }}" @endif
-                                   class="mt-0.5 block text-[10px] truncate rounded px-1 {{ $warna }} @if($tujuan) hover:underline hover:brightness-95 @endif"
-                                   title="{{ $p->asset?->asset_code }} · {{ $p->status }}@if($record) · {{ $record->maintenance_no }} ({{ $record->maintenance_date?->format('d/m/Y') }})@endif">
-                                    {{ $p->asset?->asset_code }}
-                                    @if($record?->status === 'Selesai' && $record->maintenance_date)
-                                        <span class="opacity-70">· {{ $record->maintenance_date->format('d/m') }}</span>
+                                   class="mt-0.5 block text-[10px] truncate rounded px-1 bg-emerald-100 text-emerald-700">
+                                    {{ $nama }}
+                                    @if($kode)
+                                        <span class="opacity-70">· {{ $kode }}</span>
                                     @endif
                                 </a>
                             @endforeach

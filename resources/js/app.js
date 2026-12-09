@@ -29,13 +29,42 @@ document.addEventListener('alpine:init', () => {
                 },
             };
 
-             if (window.monthAssets) {
+             // Tooltip rincian per dataset.
+             //   Balok hijau (Realisasi) -> record maintenance yang sudah selesai.
+             //   Balok abu-abu (Target)  -> plan maintenance yang sudah dibuat
+             //                             pada bulan itu (apa yang direncanakan).
+             if (window.monthAssets || window.monthActuals) {
                  defaults.plugins.tooltip.callbacks = {
-                     afterBody: (ctx) => {
-                         const idx = ctx[0].dataIndex;
-                         const assets = (window.monthAssets && window.monthAssets[idx]) || [];
-                         if (!assets.length) return ['Tidak ada aset di-assign'];
-                         return ['Aset di-assign:', ...assets];
+                     afterBody: (items) => {
+                         const first = items[0];
+                         const label = first.dataset.label;
+                         const idx = first.dataIndex;
+
+                         // Balok Realisasi -> rincian record maintenance selesai.
+                         if (label === 'Realisasi' && window.monthActuals) {
+                             const list = window.monthActuals[idx] || [];
+                             return list.length
+                                 ? ['Maintenance selesai:', ...list]
+                                 : ['Belum ada maintenance selesai'];
+                         }
+
+                         // Balok Target -> plan yang sudah dibuat pada bulan itu.
+                         if (label === 'Target' && window.monthAssets) {
+                             const list = window.monthAssets[idx] || [];
+                             return list.length
+                                 ? ['Plan yang sudah dibuat:', ...list]
+                                 : ['Belum ada plan dibuat'];
+                         }
+
+                         // Dataset lain -> daftar aset yang di-assign.
+                         if (window.monthAssets) {
+                             const list = window.monthAssets[idx] || [];
+                             return list.length
+                                 ? ['Aset di-assign:', ...list]
+                                 : ['Tidak ada aset di-assign'];
+                         }
+
+                         return [];
                      },
                  };
              }

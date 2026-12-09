@@ -40,7 +40,7 @@
 
     <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
         <div class="xl:col-span-2">
-            <x-card title="Tren Maintenance Selesai" subtitle="Jumlah maintenance selesai dalam 6 bulan terakhir">
+            <x-card title="Tren Maintenance Selesai" subtitle="Batang abu-abu = target bulanan (hover: daftar plan yang sudah dibuat) · Batang hijau = maintenance yang benar-benar selesai (hover: daftar record)">
                 <x-chart
                     type="bar"
                     :labels="$chartLabels"
@@ -189,6 +189,9 @@
             />
         </x-card>
     </div>
-    <script>window.monthAssets = @json($monthAssets);</script>
+    <script>
+        window.monthAssets = @json($monthAssets);
+        window.monthActuals = @json($chartActualDetails);
+    </script>
 </div>
 @endsection
