@@ -42,7 +42,7 @@ class MaintenancePlanController extends Controller
         ];
 
         if ($view === 'calendar') {
-            $plans = $base->orderBy('planned_date')->get();
+            $plans = $base->orderBy('created_at')->get();
 
             return view('plans.index', $shared + [
                 'plans' => $plans,
@@ -51,8 +51,7 @@ class MaintenancePlanController extends Controller
         }
 
         $plans = $base
-            ->orderByRaw('planned_date is null desc')
-            ->orderBy('planned_date')
+            ->orderBy('created_at')
             ->orderBy('id')
             ->paginate((int) $request->input('per_page', 10))
             ->withQueryString();
@@ -105,15 +104,18 @@ class MaintenancePlanController extends Controller
             return back()->with('info', 'Aset sudah memiliki plan aktif.');
         }
 
+        // Hanya plan Dibatalkan yang dibuat pada bulan berjalan yang diaktifkan
+        // kembali. Plan lama dari bulan sebelumnya dibiarkan sebagai histori;
+        // assign baru membuat plan hari ini agar langsung masuk periode aktif.
         $cancelled = MaintenancePlan::where('asset_id', $asset->id)
             ->where('status', 'Dibatalkan')
+            ->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()])
             ->latest('id')
             ->first();
 
         if ($cancelled) {
             $cancelled->update([
                 'status' => 'Terjadwal',
-                'planned_date' => $cancelled->planned_date ?: today()->toDateString(),
                 'source' => 'ASSIGN',
                 'notes' => 'Di-assign ulang: '.now()->toDateTimeString(),
                 'created_by' => $request->user()->id,
@@ -124,9 +126,8 @@ class MaintenancePlanController extends Controller
 
         MaintenancePlan::create([
             'asset_id' => $asset->id,
-            // Plan hasil assign langsung bertanggal hari ini (keputusan T3.4),
-            // agar muncul di kalender, dashboard, dan filter periode.
-            'planned_date' => today()->toDateString(),
+            // Tanggal plan = `created_at` (saat dibuat), jadi plan hasil assign
+            // otomatis masuk ke bulan berjalan tanpa kolom tanggal terpisah.
             'status' => 'Terjadwal',
             'source' => 'ASSIGN',
             'notes' => $request->input('notes', 'Di-assign dari Master Aset'),
@@ -146,21 +147,14 @@ class MaintenancePlanController extends Controller
             return back()->with('error', 'Aset tidak ditemukan.');
         }
 
-        $start = now()->startOfMonth()->toDateString();
-        $end = now()->endOfMonth()->toDateString();
-
-        // Predikat harus sama dengan assign(): plan aktif bisa bertanggal
-        // kosong (data lama) maupun terisi pada bulan berjalan.
+        // Predikat harus sama dengan assign(): satu plan aktif per aset, tanpa
+        // batas bulan. `created_at` hanya waktu dibuat, bukan tenggat plan.
         $plan = MaintenancePlan::where('asset_id', $asset->id)
             ->whereIn('status', MaintenancePlan::ACTIVE_STATUSES)
-            ->where(function ($q) use ($start, $end) {
-                $q->whereBetween('planned_date', [$start, $end])
-                    ->orWhereNull('planned_date');
-            })
             ->first();
 
         if (! $plan) {
-            return back()->with('error', 'Tidak ada plan aktif bulan ini untuk dibatalkan.');
+            return back()->with('error', 'Tidak ada plan aktif untuk aset ini.');
         }
 
         $plan->update([
@@ -188,7 +182,6 @@ class MaintenancePlanController extends Controller
     public function update(Request $request, MaintenancePlan $plan)
     {
         $data = $request->validate([
-            'planned_date' => ['nullable', 'date'],
             'status' => ['required', 'in:'.implode(',', self::STATUSES)],
             'notes' => ['nullable', 'string', 'max:255'],
         ]);

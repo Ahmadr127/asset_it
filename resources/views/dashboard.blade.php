@@ -25,7 +25,7 @@
         </div>
     </x-card>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         @foreach($stats as $stat)
             @php $canOpen = isset($stat['route']) && $user->hasPermission(str_starts_with($stat['route'], 'assets') ? 'asset.view' : (str_starts_with($stat['route'], 'maintenance') ? 'maintenance.view' : (str_starts_with($stat['route'], 'plans') ? 'plan.view' : 'followup.view'))); @endphp
             @if($canOpen)
@@ -146,7 +146,7 @@
                     <a href="{{ route('plans.index', ['month' => $selectedMonth]) }}" class="text-xs font-semibold text-sp-primary hover:underline">Lihat semua</a>
                 @endif
             </x-slot>
-            <x-table :columns="['Tanggal', 'Aset', 'Pengguna', 'Status']" empty="Tidak ada plan pada bulan ini.">
+            <x-table :columns="['Dibuat / Realisasi', 'Aset', 'Pengguna', 'Status']" empty="Tidak ada plan pada bulan ini.">
                 @foreach($upcoming as $plan)
                     @php $record = $plan->resolvedRecord(); @endphp
                     <tr class="hover:bg-gray-50">
@@ -154,11 +154,9 @@
                             @if($record?->maintenance_date)
                                 <span class="text-emerald-700 font-semibold">{{ $record->maintenance_date->format('d/m/Y') }}</span>
                                 <div class="text-[10px] text-gray-400">realisasi</div>
-                            @elseif($plan->planned_date)
-                                <span class="{{ $plan->planned_date->isPast() ? 'text-red-600 font-semibold' : '' }}">{{ $plan->planned_date->format('d/m/Y') }}</span>
-                                <div class="text-[10px] text-gray-400">rencana</div>
                             @else
-                                <span class="text-gray-400">Belum dijadwalkan</span>
+                                {{ $plan->created_at?->format('d/m/Y') ?? '—' }}
+                                <div class="text-[10px] text-gray-400">dibuat</div>
                             @endif
                         </td>
                         <td class="px-4 py-2.5">

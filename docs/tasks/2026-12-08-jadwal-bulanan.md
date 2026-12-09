@@ -199,6 +199,37 @@ komponen `x-chart`, `x-card`.
 
 ---
 
+## Putaran 4 — Hapus `planned_date`, pakai `created_at` (2026-12-09)
+
+- [x] **T4.11** Migrasi `2026_12_09_000000_drop_planned_date_from_maintenance_plans.php`:
+  hapus index yang mencakup `planned_date` lalu hapus kolom. `down()` menambah kembali
+  kolom nullable + index. **Bersifat destruktif**, sudah dikonfirmasi pengguna.
+- [x] **T4.12** `MaintenancePlan`: `planned_date` dihapus dari `$fillable`/cast;
+  `referenceDate()` = `maintenance_date` record `Selesai`, jika tidak `created_at`;
+  `inPeriod()` = `created_at` di periode **atau** tanggal realisasi di periode.
+- [x] **T4.13** `syncPlan()`: kandidat = satu-satunya plan aktif aset (tanpa filter
+  bulan); plan otomatis **tidak** memundurkan `created_at`; `resolvePlanId()` dan
+  `cancel()` juga tanpa filter bulan.
+- [x] **T4.14** `assign()` hanya me-reaktivasi plan `Dibatalkan` yang dibuat bulan
+  berjalan; selain itu membuat plan baru agar muncul di bulan sekarang.
+- [x] **T4.15** Hapus input/validasi tanggal di form plan; kolom tabel menjadi
+  **"Dibuat / Realisasi"** dengan label kecil "dibuat" untuk `created_at`.
+- [x] **T4.16** Dashboard: kartu **Jatuh Tempo** dan **Terlambat** dihapus
+  beserta query `$dueSoon`/`$late`; chart/tooltip plan memakai `created_at`.
+- [x] **T4.17** Verifikasi: migrasi PostgreSQL sukses, 7 plan/3 record utuh, semua
+  halaman 200, `inPeriod` = dashboard untuk 6 bulan, uji transaksi ber-rollback
+  (cancel → assign, `complete()` Draft, plan otomatis) sesuai aturan.
+
+**File utama:**
+`database/migrations/2026_12_09_000000_drop_planned_date_from_maintenance_plans.php`,
+`app/Models/MaintenancePlan.php`,
+`app/Services/Maintenance/MaintenanceService.php`,
+`app/Services/Integration/InventoryService.php`,
+`app/Http/Controllers/{MaintenancePlanController,MaintenanceController,DashboardController,AssetController}.php`,
+`resources/views/{plans/index,dashboard,assets/show}.blade.php`.
+
+---
+
 ## Fase 5 — Verifikasi & rilis
 
 - [x] **T5.1** `php -l` untuk semua file PHP yang berubah.
@@ -231,15 +262,20 @@ komponen `x-chart`, `x-card`.
 3. ~~Plan baru hanya dibuat melalui Assign dari Master Aset.~~
    **Direvisi:** plan `Terjadwal` hanya lahir dari Assign; plan `Selesai` boleh lahir dari
    penyelesaian maintenance sebagai catatan realisasi.
-4. Satu aset maksimal punya satu plan aktif per bulan.
+4. Satu aset maksimal punya **satu plan aktif** (tanpa batas bulan); plan baru dibuat
+   setelah plan sebelumnya selesai atau dibatalkan.
 5. Cancel mengubah status menjadi `Dibatalkan` dan dapat di-assign ulang.
 6. Target bulanan tersimpan per periode dan hanya bisa diubah dengan
    `plan.target`.
 7. Assign dan cancel hanya bisa dilakukan dengan permission masing-masing.
-8. Dashboard menampilkan target vs realisasi 6 bulan, komposisi evaluasi,
-   dan jumlah per jenis perangkat.
-9. `next_maintenance_date` tetap terisi sebagai informasi, bukan trigger plan.
+8. Dashboard menampilkan target vs realisasi 6 bulan dan kesehatan aset; kedua card
+   ringkasan mengikuti bulan terpilih.
+9. `next_maintenance_date` tetap terisi sebagai **informasi jadwal berikutnya**;
+   bukan trigger pembuatan plan dan tidak dipakai kartu Jatuh Tempo/Terlambat
+   (kartunya dihapus 2026-12-09).
 10. Data dan halaman lama tetap dapat dibuka tanpa error.
+11. `maintenance_plans.created_at` = waktu plan dibuat, **bukan** tanggal tenggat/hari-H
+   plan. Tanggal realisasi dibaca dari `maintenance_records.maintenance_date`.
 
 ---
 

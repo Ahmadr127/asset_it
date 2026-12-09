@@ -25,7 +25,7 @@ muncul beberapa jalur yang saling bertabrakan:
 | 8 | `complete()` tidak idempoten (bisa dipanggil ulang lewat endpoint) | Follow-up otomatis duplikat, `AssetMovement` ganda, plan tertutup berulang | **P2** |
 | 9 | `update()` untuk record yang sudah selesai hanya re-evaluasi | Status record berubah tapi `assets.current_health_status`, `next_maintenance_date`, follow-up, approval tidak ikut | **P2** |
 | 10 | Permission `maintenance.edit_completed` & `plan.cancel` hanya dijaga di UI, tidak di route | User dengan `maintenance.update` / `plan.manage` bisa melewati pemisahan hak akses | **P2** |
-| 11 | Tidak ada scheduler/command; status `Terlambat` tidak pernah ditulis | "Jatuh tempo/terlambat" hanya dihitung on-the-fly dari `planned_date`, tidak ada penanda/notifikasi | **P2** |
+| 11 | Tidak ada scheduler/command; status `Terlambat` tidak pernah ditulis | "Jatuh tempo/terlambat" hanya dihitung on-the-fly dari `planned_date`, tidak ada penanda/notifikasi (**logic dihapus 2026-12-09**) | **P2** |
 | 12 | Timezone aplikasi masih `UTC` (`.env` tidak punya `APP_TIMEZONE`) | Tanggal "hari ini" dan batas periode bulanan bergeser 7 jam | **P2** |
 | 13 | Tidak ada test otomatis untuk maintenance/plan | Regresi seperti #1/#2 tidak terdeteksi (T5.4 belum dikerjakan) | **P2** |
 
@@ -45,6 +45,11 @@ Temuan #1–#9 sudah dikerjakan; P2-9 s/d P2-13 masih terbuka.
 | 8 | `complete()` tidak idempoten | ✅ Selesai | Guard `if ($record->completed_at !== null) return $record->fresh();` di awal `complete()` |
 | 9 | Periode plan ditulis ulang di tiap tempat | ✅ Selesai | Scope `MaintenancePlan::inPeriod()` dipakai bersama `/plans` + dashboard (lihat §10a) |
 
+> **2026-12-09 — `planned_date` dihapus.** Rujukan `planned_date` di tabel/§1a ini
+> adalah histori. Aturan yang berlaku sekarang ada di §7 dan §10b: `created_at` =
+> waktu plan dibuat (bukan tenggat), tanggal realisasi = `maintenance_date` record,
+> dan kartu/logic **Jatuh Tempo/Terlambat** sudah dihapus.
+
 **Sumber kebenaran realisasi (T2.7).** Realisasi = `maintenance_records` berstatus `Selesai` pada
 periode, dihitung oleh `MaintenanceTarget::actualForPeriod()`. Agar tabel `/plans` tidak lagi berbeda
 dengan kartu Target, setiap record `Selesai` kini **selalu** punya plan pasangan lewat `syncPlan()`,
@@ -52,16 +57,17 @@ dan backfill data lama sudah dijalankan (PM-202612-0001 → plan 4, PM-202612-00
 
 **Aturan `syncPlan()`** (`MaintenanceService`), berurutan:
 1. Record sudah menunjuk plan (`plan_id`) → plan itu yang ditutup.
-2. Ada **tepat satu** plan aktif aset di periode tanggal maintenance → tutup plan itu.
+2. Ada **tepat satu** plan aktif aset (tanpa filter bulan) → tutup plan itu.
 3. **Lebih dari satu** kandidat (ambigu) → jangan menebak **dan jangan** membuat plan baru; record
    dibiarkan tanpa plan sampai plan ganda dirapikan. (Membuat plan baru di sini justru menambah baris
    kembar untuk aset yang sama.)
-4. Tidak ada kandidat → buat plan `Selesai` dengan `source = 'MAINTENANCE'` bertanggal maintenance.
+4. Tidak ada kandidat → buat plan `Selesai` dengan `source = 'MAINTENANCE'`; `created_at` = waktu
+   plan dibuat (bukan dimundurkan ke tanggal maintenance).
 
 **Pintu masuk maintenance.** Ada dua tombol yang kini berperilaku sama:
 `/plans` mengirim `plan_id` eksplisit; tombol di Master Aset (`assets/index`, `assets/show`) hanya
 mengirim `asset_id`, lalu `MaintenanceController::resolvePlanId()` mencari satu-satunya plan aktif
-aset itu di bulan berjalan. Bila kandidatnya lebih dari satu, form dibiarkan tanpa `plan_id`.
+aset itu (tanpa filter bulan). Bila kandidatnya lebih dari satu, form dibiarkan tanpa `plan_id`.
 
 **Verifikasi.** Diuji dengan transaksi ber-rollback (data asli aman):
 
@@ -104,7 +110,7 @@ routes/web.php
 | `maintenance_value_sets` / `maintenance_field_values` | Nilai field dinamis per record | repeatable group (mis. storage multi-baris) |
 | `maintenance_checklist_definitions` / `_results` | Checklist per jenis | status: Sudah dilakukan / Tidak diperlukan / Belum dilakukan |
 | `hardware_thresholds` | Ambang evaluasi | specificity: device_type > storage_type/model > brand > interface |
-| `maintenance_plans` | Rencana PM | `planned_date` **nullable**, `technician_user_id` **sudah di-drop**, `source` = ASSIGN/MANUAL/AUTO |
+| `maintenance_plans` | Rencana PM | `created_at` = waktu plan dibuat (**bukan** tenggat), `technician_user_id` **sudah di-drop**, `source` = ASSIGN/MANUAL/AUTO; kolom `planned_date` **dihapus 2026-12-09** |
 | `maintenance_targets` | Target bulanan | `period` = `YYYY-MM`, unik |
 | `follow_up_actions` / `repair_records` | Tindak lanjut & perbaikan | follow-up otomatis saat hasil ≠ BAIK |
 | `app_settings` | Parameter sistem | `approval_mode`, `interval_*_days`, `auto_follow_up`, `due_soon_days` |
@@ -225,20 +231,21 @@ Status akhir menentukan `approval_status`:
 
 ---
 
-## 7. Alur 5 — Plan / rencana (setelah rewrite 2026-12-08)
+## 7. Alur 5 — Plan / rencana (setelah rewrite 2026-12-08, revisi 2026-12-09)
 
 ```mermaid
 flowchart LR
     A[Master Aset<br/>tombol Assign] -->|POST /assets/{id}/plan| B[assign]
-    B --> C{ada plan aktif?<br/>TANPA filter bulan}
+    B --> C{ada plan aktif?}
     C -->|ada| D[info: sudah ada rencana aktif]
-    C -->|tidak, ada Dibatalkan| E[reaktivasi baris<br/>planned_date = NULL]
-    C -->|tidak| F[create: planned_date = NULL,<br/>status Terjadwal, source ASSIGN]
+    C -->|tidak, ada Dibatalkan<br/>dibuat bulan berjalan| E[reaktivasi baris<br/>created_at tetap]
+    C -->|tidak| F[create: status Terjadwal,<br/>source ASSIGN, created_at = sekarang]
     A -->|POST /assets/{id}/plan/cancel| G[cancel]
-    G --> H[cari status aktif &<br/>planned_date BETWEEN bulan berjalan]
+    G --> H[cari plan aktif aset<br/>tanpa filter bulan]
     H -->|tidak ketemu| I[error: tidak ada plan aktif]
     H -->|ketemu| J[status = Dibatalkan + catatan waktu]
-    K[/maintenance selesai/] --> L[tutup plan aktif<br/>bulan maintenance_date ATAU null]
+    K[/maintenance selesai/] --> L[tutup satu-satunya plan aktif aset<br/>tanpa filter bulan]
+    L --> M[tidak ada plan aktif →<br/>buat plan Selesai, created_at = sekarang]
 ```
 
 Fitur pendukung:
@@ -246,16 +253,18 @@ Fitur pendukung:
   navigasi bulan, filter bulan.
 - **Target bulanan** (`plan.target`): `maintenance_targets.period`, realisasi =
   `COUNT(maintenance_records WHERE status='Selesai' AND maintenance_date dalam periode)`.
-- Edit plan (tanggal/status/catatan), hapus plan (`plan.manage`).
+- Edit plan (**status/catatan saja**; input tanggal dihapus), hapus plan (`plan.manage`).
 - Generate/tambah manual **sudah dihapus** sesuai keputusan; plan hanya lahir dari Assign.
 
-Ketidaksesuaian implementasi vs keputusan:
-| Keputusan (docs/tasks) | Implementasi |
-|---|---|
-| T3.4: assign membuat plan **tanggal hari ini** | `planned_date = null` (migration 052422 membuatnya nullable) |
-| AC#4: maksimal 1 plan aktif **per bulan** | assign memblokir berdasarkan plan aktif **lintas bulan** |
-| T3.8: tombol Batalkan juga di daftar Plan | tidak ada tombol; pembatalan lewat modal "Ubah" yang dijaga `plan.manage`, bukan `plan.cancel` |
-| T1.8: assign teknisi massal di halaman Plan | `bulkAssign()` hanya `return back()` (dead code) |
+**Semantik tanggal (penting).**
+- `maintenance_plans.created_at` = **kapan plan dibuat**. Bukan tenggat, bukan hari-H plan.
+  Karena itu ia dipakai untuk mengelompokkan plan per bulan tampilan, bukan untuk
+  menghitung keterlambatan.
+- Tanggal realisasi plan = `maintenance_records.maintenance_date` dari record `Selesai`
+  (`MaintenancePlan::referenceDate()`); kalender memakai tanggal ini.
+- Tenggat maintenance aset (`assets.next_maintenance_date`) tetap disimpan sebagai
+  informasi jadwal berikutnya. Logic/kartu **Jatuh Tempo** dan **Terlambat** dihapus
+  (2026-12-09), jadi tidak ada perhitungan due/late di dashboard.
 
 ---
 
@@ -291,7 +300,6 @@ Tidak ada penolakan (reject) atau alur balik ke Draft; approver bebas menyetujui
 |---|---|---|
 | Total Aset | `InventoryService::countForDashboard()` (cache 5 menit) | master API |
 | Maintenance Bulan Ini | `maintenance_records` status Selesai, bulan berjalan | — |
-| Jatuh Tempo / Terlambat | `maintenance_plans.planned_date` | **plan tanggal NULL tidak terhitung** |
 | Tindak Lanjut Terbuka | `follow_up_actions` status ∉ (Selesai, Dibatalkan) | — |
 | Menunggu Approval | `maintenance_records.approval_status` | — |
 | Target vs Realisasi 6 bulan | `maintenance_targets` + record Selesai | 6 bulan terakhir, tidak ikut filter bulan |
@@ -321,18 +329,58 @@ Penting: variabel string bulan **tidak** boleh bernama `$month` di
 Carbon. Nama yang dipakai: `$selectedMonth` (string) + `$monthStart`/`$monthEnd`.
 
 Periode plan memakai scope `MaintenancePlan::inPeriod()` — **satu definisi** yang
-dipakai bersama oleh `/plans` dan dashboard, sehingga jumlah plan pada kedua tempat
-tidak bisa berbeda. Aturannya:
+dipakai bersama oleh `/plans`, dashboard, dan Master Aset, sehingga jumlah plan pada
+tempat-tempat itu tidak bisa berbeda. Aturannya:
 
-1. `planned_date` di dalam periode;
-2. `planned_date` kosong (data lama) → `created_at` di dalam periode;
-3. tanggal realisasi record (`maintenance_date`, status `Selesai`) di dalam periode.
+1. `created_at` (waktu plan dibuat) di dalam periode;
+2. tanggal realisasi record (`maintenance_date`, status `Selesai`) di dalam periode.
 
-Karena aturan (3), satu plan bisa muncul di **dua** bulan: bulan rencana dan bulan
+Karena aturan (2), satu plan bisa muncul di **dua** bulan: bulan pembuatan dan bulan
 realisasi. Ini disengaja agar plan tidak "hilang" dari kalender bulan realisasinya.
+`created_at` **hanya** keterangan kapan plan dibuat; tenggat maintenance tetap
+`assets.next_maintenance_date`.
 
 `/maintenance` juga menerima `?month=YYYY-MM` (opsional; kosong = semua bulan) supaya
 tautan "Lihat semua" dari dashboard membawa bulan yang sedang dipilih.
+
+### 10b. Penghapusan `planned_date` (2026-12-09)
+
+Kolom `maintenance_plans.planned_date` **dihapus dari database** lewat migrasi
+`2026_12_09_000000_drop_planned_date_from_maintenance_plans.php` (index
+`planned_date,status` ikut dibuang; `down()` menambah kembali kolom nullable + index).
+Keputusan ini sudah dikonfirmasi pengguna dan bersifat destruktif terhadap tanggal
+rencana lama.
+
+Aturan pengganti:
+
+| Kebutuhan | Sumber baru |
+|---|---|
+| Tanggal plan / pengelompokan bulan | `created_at` (waktu plan dibuat) |
+| Tanggal realisasi di kalender | `maintenance_date` record `Selesai` |
+| Tenggat / jatuh tempo / terlambat | **tidak ada** — logic dan kartunya dihapus; `assets.next_maintenance_date` tetap informasi jadwal berikutnya |
+| Tampilan kolom tanggal plan | label **"dibuat"**; input tanggal di form edit dihapus |
+
+Perubahan kode yang menyertainya:
+
+- `MaintenancePlan` — `planned_date` dihapus dari `$fillable`/cast; `referenceDate()`
+  memakai `maintenance_date` record `Selesai`, jika tidak `created_at`;
+  `inPeriod()` memakai `created_at` + tanggal realisasi.
+- `MaintenanceService::syncPlan()` — kandidat = **satu-satunya plan aktif aset**
+  (tanpa filter bulan). Plan otomatis dari `complete()` **tidak** memundurkan
+  `created_at`; tanggal realisasinya dibaca dari record.
+- `MaintenancePlanController` — `assign()` hanya me-reaktivasi plan `Dibatalkan`
+  yang dibuat bulan berjalan (selain itu membuat plan baru); `cancel()` mencari
+  plan aktif aset tanpa filter bulan; `update()` tidak lagi menerima tanggal.
+- `MaintenanceController::resolvePlanId()` — mencari plan aktif aset tanpa filter bulan.
+- `DashboardController` — kartu **Jatuh Tempo** dan **Terlambat** dihapus
+  beserta query `$dueSoon`/`$late`; chart/tooltip plan memakai `created_at`.
+- View `plans/index`, `dashboard`, `assets/show` — tanggal memakai `created_at`
+  dengan label "dibuat"; `planned_date` tidak direferensikan lagi.
+
+Verifikasi (2026-12-09): migrasi berhasil di PostgreSQL, kolom & index lama hilang,
+7 plan/3 record utuh, semua halaman utama 200, `inPeriod` cocok dengan dashboard
+untuk Sep 2026–Feb 2027, dan uji transaksi ber-rollback (cancel → assign ulang,
+`complete()` record Draft, serta pembuatan plan otomatis) berjalan sesuai aturan.
 
 ---
 
@@ -459,8 +507,8 @@ nilai aset bisa "berubah sendiri" hanya ketika halaman detail dibuka — dua sum
 
 ### P2-11 — Tidak ada penjadwalan & status `Terlambat`
 `routes/console.php` hanya berisi `inspire`, tidak ada folder `app/Console`. Status `Terlambat` tidak
-pernah ditulis (hanya ada cabang warna mati di kalender `plans/index.blade.php:67`). "Jatuh tempo"
-dan "terlambat" murni query ad-hoc di `DashboardController`.
+pernah ditulis. Query ad-hoc "jatuh tempo"/"terlambat" di `DashboardController` **sudah dihapus
+2026-12-09**; `assets.next_maintenance_date` kini hanya informasi jadwal berikutnya.
 
 ### P2-12 — Timezone
 `config/app.php` masih `'timezone' => 'UTC'`, `.env` tidak mendefinisikan `APP_TIMEZONE` (rencana Fase 0:
@@ -529,7 +577,7 @@ sehingga bug P0-1/P0-2 tidak terdeteksi.
 | Simpan Draft | `POST /maintenance` | `maintenance_records`, `_value_sets`, `_field_values`, `_checklist_results`, `assets.device_type_id` | nomor urut, snapshot |
 | Simpan Selesai | `POST /maintenance` / `PUT` / `POST .../complete` | + `evaluated_status`, `evaluation_data`, `maintenance_plans`, `assets`, `follow_up_actions`, `asset_movements` | evaluasi, plan ditutup, follow-up |
 | Approve | `POST .../approve` | `maintenance_records` | — |
-| Assign | `POST /assets/{id}/plan` | `maintenance_plans` (`planned_date = today()`) | — |
+| Assign | `POST /assets/{id}/plan` | `maintenance_plans` (`created_at` = sekarang, status Terjadwal) | — |
 | Cancel | `POST /assets/{id}/plan/cancel` | `maintenance_plans.status = Dibatalkan` | predikat sama dengan Assign |
 | Target | `PUT /plans/target` | `maintenance_targets` | `created_by` tertimpa |
-| Edit plan | `PUT /plans/{id}` | `maintenance_plans` | bisa set status apa pun (bypass `plan.cancel`) |
+| Edit plan | `PUT /plans/{id}` | `maintenance_plans` | status & catatan (input tanggal dihapus); bisa set status apa pun (bypass `plan.cancel`) |

@@ -179,7 +179,7 @@ class InventoryService
                     $plan = $planMap[$profile->id];
                     $obj->plan_id = $plan->id;
                     $obj->plan_status = $plan->status;
-                    $obj->plan_date = $plan->planned_date?->format('Y-m-d');
+                    $obj->plan_date = $plan->created_at?->format('Y-m-d');
                 }
 
                 return $obj;
@@ -411,19 +411,19 @@ class InventoryService
         $end = now()->endOfMonth();
 
         $grouped = MaintenancePlan::whereIn('asset_id', $profileIds)
+            // Periode berjalan (dibuat atau direalisasikan bulan ini) plus plan
+            // yang masih aktif dari bulan mana pun. `created_at` hanyalah waktu
+            // plan dibuat, jadi plan aktif lama tidak boleh "hilang" dari UI.
             ->where(function ($q) use ($start, $end) {
-                $q->whereBetween('planned_date', [$start->toDateString(), $end->toDateString()])
-                    ->orWhere(function ($q2) use ($start, $end) {
-                        $q2->whereNull('planned_date')
-                            ->whereBetween('created_at', [$start->copy()->startOfDay(), $end->copy()->endOfDay()]);
-                    });
+                $q->inPeriod($start, $end)
+                    ->orWhereIn('status', MaintenancePlan::ACTIVE_STATUSES);
             })
             // Plan aktif didahulukan: satu aset boleh punya beberapa plan dalam
             // satu bulan (mis. plan Selesai lalu di-assign lagi). Status yang
             // dipakai UI untuk memilih tombol Assign/Batalkan harus status plan
             // yang aktif, bukan plan pertama yang kebetulan berstatus Selesai.
             ->orderByRaw("case when status in ('".implode("','", MaintenancePlan::ACTIVE_STATUSES)."') then 0 else 1 end")
-            ->orderByRaw('planned_date is null desc')
+            ->orderBy('created_at')
             ->orderBy('id')
             ->get()
             ->groupBy('asset_id');
@@ -814,7 +814,7 @@ class InventoryService
             'next_maintenance_date' => $asset->next_maintenance_date,
             'plan_id' => $plan?->id,
             'plan_status' => $plan?->status,
-            'plan_date' => $plan?->planned_date?->format('Y-m-d'),
+            'plan_date' => $plan?->created_at?->format('Y-m-d'),
             'has_profile' => true,
             'is_api' => false,
         ];

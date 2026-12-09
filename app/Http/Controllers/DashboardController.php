@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AppSetting;
 use App\Models\Asset;
 use App\Models\DeviceType;
 use App\Models\FollowUpAction;
@@ -23,9 +22,8 @@ class DashboardController extends Controller
     public function index(Request $request)
     {
         $user = Auth::user();
-        $dueDays = (int) AppSetting::get('due_soon_days', 14);
 
-        // Bulan acuan untuk kartu "Rencana Terdekat" dan "Maintenance Terbaru".
+        // Bulan acuan untuk kedua card ringkasan (target vs realisasi).
         // Default bulan ini; nilai tidak valid dikembalikan ke bulan ini.
         // Catatan: jangan pakai nama `$month` di sini — loop grafik di bawah
         // memakai variabel itu untuk objek Carbon, sehingga nilai string ini
@@ -41,13 +39,6 @@ class DashboardController extends Controller
         $totalAssets = Cache::remember('dashboard.total_assets', now()->addMinutes(5), function () {
             return $this->inventory->countForDashboard();
         });
-        $dueSoon = MaintenancePlan::whereIn('status', ['Terjadwal', 'Dalam Proses'])
-            ->whereDate('planned_date', '>=', today())
-            ->whereDate('planned_date', '<=', today()->addDays($dueDays))
-            ->count();
-        $late = MaintenancePlan::whereIn('status', ['Terjadwal', 'Dalam Proses', 'Ditunda'])
-            ->whereDate('planned_date', '<', today())
-            ->count();
         $openFollowUps = FollowUpAction::whereNotIn('status', ['Selesai', 'Dibatalkan'])->count();
         $maintenanceThisMonth = MaintenanceRecord::where('status', 'Selesai')
             ->whereMonth('maintenance_date', today()->month)
@@ -58,8 +49,6 @@ class DashboardController extends Controller
         $stats = [
             ['label' => 'Total Aset', 'value' => $totalAssets, 'icon' => 'bi-pc-display', 'color' => 'bg-sp-primary', 'route' => 'assets.index'],
             ['label' => 'Maintenance Bulan Ini', 'value' => $maintenanceThisMonth, 'icon' => 'bi-clipboard-check', 'color' => 'bg-emerald-500', 'route' => 'maintenance.index'],
-            ['label' => 'Jatuh Tempo', 'value' => $dueSoon, 'icon' => 'bi-calendar-event', 'color' => 'bg-amber-500', 'route' => 'plans.index'],
-            ['label' => 'Terlambat', 'value' => $late, 'icon' => 'bi-exclamation-triangle', 'color' => 'bg-red-500', 'route' => 'plans.index'],
             ['label' => 'Tindak Lanjut Terbuka', 'value' => $openFollowUps, 'icon' => 'bi-tools', 'color' => 'bg-orange-500', 'route' => 'follow-ups.index'],
             ['label' => 'Menunggu Approval', 'value' => $pendingApproval, 'icon' => 'bi-shield-check', 'color' => 'bg-indigo-500', 'route' => 'maintenance.index'],
         ];
@@ -86,8 +75,8 @@ class DashboardController extends Controller
                 ->whereYear('maintenance_date', $month->year)
                 ->count();
             $chartPlans[] = MaintenancePlan::where('status', 'Selesai')
-                ->whereMonth('planned_date', $month->month)
-                ->whereYear('planned_date', $month->year)
+                ->whereMonth('created_at', $month->month)
+                ->whereYear('created_at', $month->year)
                 ->count();
 
             // Rincian untuk tooltip grafik tren: dipisah per sumber supaya
@@ -121,13 +110,7 @@ class DashboardController extends Controller
             $end = $month->copy()->endOfMonth()->toDateString();
 
             $assets = MaintenancePlan::with('asset')
-                ->where(function ($q) use ($start, $end) {
-                    $q->whereBetween('planned_date', [$start, $end])
-                        ->orWhere(function ($q2) use ($start, $end) {
-                            $q2->whereNull('planned_date')
-                                ->whereBetween('created_at', [$start.' 00:00:00', $end.' 23:59:59']);
-                        });
-                })
+                ->whereBetween('created_at', [$start.' 00:00:00', $end.' 23:59:59'])
                 ->orderBy('id')
                 ->get()
                 ->groupBy('asset_id');
@@ -156,10 +139,10 @@ class DashboardController extends Controller
             ? round(min(100, ($monthActualValue / $monthTargetValue) * 100), 1)
             : 0.0;
 
-        // "Rencana Terdekat" = semua plan pada bulan terpilih (termasuk yang
-        // sudah Selesai), memakai scope periode yang sama dengan /plans supaya
-        // angka dan isinya konsisten. Diurutkan berdasarkan tanggal acuan:
-        // tanggal realisasi bila sudah ada, jika belum tanggal rencana.
+        // Card kiri = semua plan pada bulan terpilih (termasuk yang sudah
+        // Selesai), memakai scope periode yang sama dengan /plans supaya angka
+        // dan isinya konsisten. Diurutkan berdasarkan tanggal acuan: tanggal
+        // realisasi bila sudah ada, jika belum tanggal plan dibuat.
         $upcoming = MaintenancePlan::with(['asset.deviceType', 'record', 'records'])
             ->inPeriod($monthStart, $monthEnd)
             ->get()

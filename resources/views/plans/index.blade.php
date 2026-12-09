@@ -98,7 +98,7 @@
         <div class="overflow-x-auto">
             <table class="w-full text-sm min-w-max">
                 <thead><tr class="bg-gray-100">
-                    <th class="px-3 py-2 text-left font-semibold text-gray-700">Tanggal</th>
+                    <th class="px-3 py-2 text-left font-semibold text-gray-700">Dibuat / Realisasi</th>
                     <th class="px-3 py-2 text-left font-semibold text-gray-700">Aset</th>
                     <th class="px-3 py-2 text-left font-semibold text-gray-700">Pengguna</th>
                     <th class="px-3 py-2 text-left font-semibold text-gray-700">Status</th>
@@ -116,11 +116,9 @@
                                 @if($record?->maintenance_date)
                                     <span class="text-emerald-700 font-semibold">{{ $record->maintenance_date->format('d/m/Y') }}</span>
                                     <div class="text-[10px] text-gray-400">realisasi</div>
-                                @elseif($plan->planned_date)
-                                    {{ $plan->planned_date->format('d/m/Y') }}
-                                    <div class="text-[10px] text-gray-400">rencana</div>
                                 @else
-                                    <span class="text-gray-400">Belum dijadwalkan</span>
+                                    {{ $plan->created_at?->format('d/m/Y') ?? '—' }}
+                                    <div class="text-[10px] text-gray-400">dibuat</div>
                                 @endif
                             </td>
                             <td class="px-3 py-2">
@@ -153,7 +151,6 @@
                                             <div class="absolute right-0 z-30 mt-2 w-72 bg-white border border-gray-200 rounded-lg p-3 shadow-xl">
                                                 <form action="{{ route('plans.update', $plan) }}" method="POST" class="space-y-2">
                                                     @csrf @method('PUT')
-                                                    <input type="date" name="planned_date" value="{{ $plan->planned_date?->format('Y-m-d') }}" class="w-full text-sm px-2 py-1.5 border border-gray-300 rounded-md">
                                                     <select name="status" class="w-full text-sm px-2 py-1.5 border border-gray-300 rounded-md">
                                                         @foreach($statuses as $status)
                                                             <option value="{{ $status }}" {{ $plan->status === $status ? 'selected' : '' }}>{{ $status }}</option>

@@ -345,10 +345,10 @@
     <div x-show="tab === 'plan'">
         <x-card padding="false">
             <x-slot name="title">Plan Maintenance</x-slot>
-            <x-table :columns="['Tanggal', 'Status', 'Sumber', 'Catatan']" empty="Tidak ada plan aktif.">
+            <x-table :columns="['Dibuat', 'Status', 'Sumber', 'Catatan']" empty="Tidak ada plan aktif.">
                 @foreach($asset->plans as $plan)
                     <tr>
-                        <td class="px-4 py-2.5 text-xs">{{ $plan->planned_date?->format('d/m/Y') ?? '—' }}</td>
+                        <td class="px-4 py-2.5 text-xs">{{ $plan->created_at?->format('d/m/Y') ?? '—' }}</td>
                         <td class="px-4 py-2.5">{{ $plan->status }}</td>
                         <td class="px-4 py-2.5 text-xs">{{ $plan->source }}</td>
                         <td class="px-4 py-2.5 text-xs">{{ $plan->notes ?: '—' }}</td>

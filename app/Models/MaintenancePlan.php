@@ -15,6 +15,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * Sebelumnya bernama `MaintenanceSchedule` / tabel `maintenance_schedules`.
  * Tautan ke record maintenance disimpan pada `maintenance_record_id`
  * (satu plan ditutup oleh satu record saat maintenance diselesaikan).
+ *
+ * `created_at` = kapan plan dibuat. Ini **bukan** tanggal tenggat/hari-H plan;
+ * tanggal realisasi dibaca dari `maintenance_date` record `Selesai`.
  */
 class MaintenancePlan extends Model
 {
@@ -28,16 +31,9 @@ class MaintenancePlan extends Model
     public const ACTIVE_STATUSES = ['Terjadwal', 'Dalam Proses', 'Ditunda'];
 
     protected $fillable = [
-        'asset_id', 'planned_date', 'interval_type',
+        'asset_id', 'interval_type',
         'status', 'source', 'maintenance_record_id', 'notes', 'created_by', 'updated_by',
     ];
-
-    protected function casts(): array
-    {
-        return [
-            'planned_date' => 'date',
-        ];
-    }
 
     public function asset(): BelongsTo
     {
@@ -75,10 +71,10 @@ class MaintenancePlan extends Model
      * Tanggal acuan tampilan plan.
      *
      * Plan yang **sudah terealisasi** diwakili oleh tanggal maintenance-nya
-     * (`maintenance_date`), bukan tanggal rencana — kalender harus menempatkan
-     * plan pada hari pekerjaan benar-benar dilakukan. Record yang masih `Draft`
-     * belum dianggap realisasi, jadi plan seperti itu tetap memakai
-     * `planned_date`.
+     * (`maintenance_date`) — kalender harus menempatkan plan pada hari
+     * pekerjaan benar-benar dilakukan. Record yang masih `Draft` belum
+     * dianggap realisasi, jadi plan seperti itu memakai `created_at`
+     * (tanggal plan dibuat).
      */
     public function referenceDate(): ?\Carbon\CarbonInterface
     {
@@ -88,7 +84,7 @@ class MaintenancePlan extends Model
             return $record->maintenance_date;
         }
 
-        return $this->planned_date;
+        return $this->created_at;
     }
 
     public function updater(): BelongsTo
@@ -114,26 +110,26 @@ class MaintenancePlan extends Model
     /**
      * Batasi plan ke satu periode (bulan).
      *
-     * Satu plan bisa "masuk" ke suatu bulan lewat tiga jalur berbeda, dan
-     * semuanya harus ikut terhitung supaya plan tidak hilang dari tampilan:
+     * Satu plan bisa "masuk" ke suatu bulan lewat dua jalur, dan keduanya
+     * harus ikut terhitung supaya plan tidak hilang dari tampilan:
      *
-     *   1. `planned_date` berada di dalam periode — sumber utama;
-     *   2. `planned_date` kosong (data lama) → pakai `created_at`;
-     *   3. tanggal realisasi record (`maintenance_date`) berada di periode —
-     *      supaya plan yang direncanakan bulan lain tetapi baru dikerjakan
-     *      bulan ini tetap muncul di bulan realisasinya.
+     *   1. `created_at` (tanggal plan dibuat) berada di dalam periode;
+     *   2. tanggal realisasi record (`maintenance_date`) berada di periode —
+     *      supaya plan yang dibuat bulan lain tetapi baru dikerjakan bulan ini
+     *      tetap muncul di bulan realisasinya.
      *
-     * Dipakai bersama oleh /plans dan kartu ringkasan di dashboard agar kedua
-     * tempat itu tidak pernah berbeda hitungan.
+     * `created_at` bukan tenggat plan; tenggat maintenance aset (bila ada)
+     * adalah `assets.next_maintenance_date`.
+     *
+     * Dipakai bersama oleh /plans, dashboard, dan Master Aset agar hitungan
+     * di semua tempat itu tidak pernah berbeda.
      */
     public function scopeInPeriod($query, CarbonInterface $start, CarbonInterface $end)
     {
         $range = [$start->toDateString(), $end->toDateString()];
 
         return $query->where(function ($q) use ($start, $end, $range) {
-            $q->whereBetween('planned_date', $range)
-                ->orWhere(fn ($sub) => $sub->whereNull('planned_date')
-                    ->whereBetween('created_at', [$start->copy()->startOfDay(), $end->copy()->endOfDay()]))
+            $q->whereBetween('created_at', [$start->copy()->startOfDay(), $end->copy()->endOfDay()])
                 ->orWhereHas('record', fn ($r) => $r->where('status', 'Selesai')->whereBetween('maintenance_date', $range))
                 ->orWhereHas('records', fn ($r) => $r->where('status', 'Selesai')->whereBetween('maintenance_date', $range));
         });

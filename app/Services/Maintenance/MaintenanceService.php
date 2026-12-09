@@ -157,10 +157,7 @@ class MaintenanceService
             $nextDate = $record->maintenance_date->copy()->addDays($interval);
             $record->update(['next_maintenance_date' => $nextDate->toDateString()]);
 
-            $monthStart = $record->maintenance_date->copy()->startOfMonth()->toDateString();
-            $monthEnd = $record->maintenance_date->copy()->endOfMonth()->toDateString();
-
-            $this->syncPlan($record, $asset, $monthStart, $monthEnd, $user);
+            $this->syncPlan($record, $asset, $user);
 
             $previousHealth = $asset->current_health_status;
 
@@ -197,10 +194,11 @@ class MaintenanceService
      *
      * Aturan, berurutan:
      *  1. Record yang sudah menunjuk plan (`plan_id`) → plan itu yang ditutup.
-     *  2. Ada tepat SATU plan aktif aset di periode tanggal maintenance → tutup itu.
+     *  2. Ada tepat SATU plan aktif untuk aset → tutup itu. Plan tidak dibatasi
+     *     bulan: `created_at` hanyalah waktu plan dibuat, bukan tenggat.
      *  3. Lebih dari satu kandidat (ambigu) → JANGAN menebak dan JANGAN buat
      *     plan baru; record dibiarkan tanpa plan sampai plan ganda dirapikan.
-     *  4. Tidak ada kandidat → buat plan `Selesai` bertanggal maintenance.
+     *  4. Tidak ada kandidat → buat plan `Selesai` dan tautkan ke record.
      *
      * `plan_id` pada record dan `maintenance_record_id` pada plan selalu diisi
      * bersamaan agar kedua arah tautan konsisten.
@@ -208,8 +206,6 @@ class MaintenanceService
     private function syncPlan(
         MaintenanceRecord $record,
         Asset $asset,
-        string $monthStart,
-        string $monthEnd,
         User $user,
     ): void {
         $plan = null;
@@ -222,16 +218,12 @@ class MaintenanceService
             $candidates = MaintenancePlan::query()
                 ->where('asset_id', $asset->id)
                 ->whereIn('status', MaintenancePlan::ACTIVE_STATUSES)
-                ->where(function ($q) use ($monthStart, $monthEnd) {
-                    $q->whereBetween('planned_date', [$monthStart, $monthEnd])
-                        ->orWhereNull('planned_date');
-                })
                 ->get();
 
             if ($candidates->count() === 1) {
                 $plan = $candidates->first();
             } elseif ($candidates->count() > 1) {
-                // Ambigu: lebih dari satu plan aktif di periode ini. Jangan
+                // Ambigu: lebih dari satu plan aktif untuk aset ini. Jangan
                 // menebak DAN jangan membuat plan baru — plan baru justru
                 // menambah baris kembar untuk aset yang sama. Biarkan record
                 // tanpa plan; admin membereskan plan gandanya lebih dulu.
@@ -240,9 +232,11 @@ class MaintenanceService
         }
 
         if (! $plan) {
+            // `created_at` dibiarkan apa adanya (waktu plan dibuat). Tanggal
+            // realisasi tetap dibaca dari `maintenance_date` record lewat
+            // `MaintenancePlan::referenceDate()`.
             $plan = MaintenancePlan::create([
                 'asset_id' => $asset->id,
-                'planned_date' => $record->maintenance_date->toDateString(),
                 'status' => 'Selesai',
                 'source' => 'MAINTENANCE',
                 'maintenance_record_id' => $record->id,
@@ -254,7 +248,6 @@ class MaintenanceService
             $plan->update([
                 'status' => 'Selesai',
                 'maintenance_record_id' => $record->id,
-                'planned_date' => $plan->planned_date ?: $record->maintenance_date->toDateString(),
                 'updated_by' => $user->id,
             ]);
         }

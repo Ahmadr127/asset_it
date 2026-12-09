@@ -148,15 +148,11 @@ class MaintenanceController extends Controller
             return null;
         }
 
+        // Plan tidak dibatasi bulan: `created_at` hanya waktu dibuat. Ambil
+        // plan aktif untuk aset ini; kalau lebih dari satu, jangan menebak.
         $candidates = MaintenancePlan::query()
             ->where('asset_id', $asset->id)
             ->whereIn('status', MaintenancePlan::ACTIVE_STATUSES)
-            ->where(function ($q) {
-                $q->whereBetween('planned_date', [
-                    now()->startOfMonth()->toDateString(),
-                    now()->endOfMonth()->toDateString(),
-                ])->orWhereNull('planned_date');
-            })
             ->limit(2)
             ->pluck('id');
 
