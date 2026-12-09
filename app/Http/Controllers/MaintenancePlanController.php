@@ -17,6 +17,7 @@ class MaintenancePlanController extends Controller
     public function index(Request $request)
     {
         $view = $request->input('view', 'list');
+        $search = $request->string('search')->toString();
         $month = (string) $request->input('month', now()->format('Y-m'));
 
         if (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
@@ -29,11 +30,27 @@ class MaintenancePlanController extends Controller
         // Semua plan pada periode terpilih, tanpa filter status.
         // Aturan periode ada di scope `inPeriod()` pada model supaya dashboard
         // memakai hitungan yang persis sama.
-        $base = MaintenancePlan::with(['asset.deviceType', 'updater', 'record.technician', 'records.technician'])
-            ->inPeriod($start, $end);
+        $base = MaintenancePlan::with(['asset.deviceType', 'updater', 'canceller', 'record.technician', 'records.technician'])
+            ->inPeriod($start, $end)
+            ->when($search, fn ($q) => $q->where(function ($query) use ($search) {
+                // Pencarian mencakup data yang tampil di tabel: nama/kode/nomor
+                // aset, PIC, nomor record realisasi, dan status plan.
+                // `whereLike` dipakai agar tidak peka huruf besar/kecil —
+                // PostgreSQL `LIKE` biasa bersifat case-sensitive.
+                $like = "%{$search}%";
+
+                $query->whereLike('status', $like)
+                    ->orWhereHas('asset', fn ($a) => $a->whereLike('asset_code', $like)
+                        ->orWhereLike('asset_name', $like)
+                        ->orWhereLike('asset_number', $like)
+                        ->orWhereLike('pic_name', $like))
+                    ->orWhereHas('record', fn ($r) => $r->whereLike('maintenance_no', $like))
+                    ->orWhereHas('records', fn ($r) => $r->whereLike('maintenance_no', $like));
+            }));
 
         $shared = [
             'view' => $view,
+            'search' => $search,
             'month' => $month,
             'technicians' => User::where('is_active', true)->orderBy('name')->get(),
             'statuses' => self::STATUSES,
@@ -119,6 +136,11 @@ class MaintenancePlanController extends Controller
                 'source' => 'ASSIGN',
                 'notes' => 'Di-assign ulang: '.now()->toDateTimeString(),
                 'created_by' => $request->user()->id,
+                // Plan aktif kembali, jadi jejak pembatalan sebelumnya
+                // dibersihkan agar tidak tampil sebagai plan yang dibatalkan.
+                'cancelled_at' => null,
+                'cancelled_by' => null,
+                'cancellation_reason' => null,
             ]);
 
             return back()->with('success', 'Plan berhasil di-assign ulang.');
@@ -157,8 +179,44 @@ class MaintenancePlanController extends Controller
             return back()->with('error', 'Tidak ada plan aktif untuk aset ini.');
         }
 
+        // Alasan pembatalan opsional dari form Master Aset (bila ada).
+        $reason = $request->validate([
+            'cancellation_reason' => ['nullable', 'string', 'max:1000'],
+        ])['cancellation_reason'] ?? null;
+
         $plan->update([
             'status' => 'Dibatalkan',
+            'cancelled_at' => now(),
+            'cancelled_by' => $request->user()->id,
+            'cancellation_reason' => $reason,
+            'notes' => trim(($plan->notes ? $plan->notes.' ' : '').'Dibatalkan: '.now()->toDateTimeString()),
+        ]);
+
+        return back()->with('success', 'Plan berhasil dibatalkan.');
+    }
+
+    public function cancelPlan(Request $request, MaintenancePlan $plan)
+    {
+        $data = $request->validate([
+            'cancellation_reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        // Hanya plan yang masih berjalan yang boleh dibatalkan. Plan Selesai
+        // atau yang sudah Dibatalkan tidak diubah lagi agar riwayatnya utuh.
+        if (! $plan->isActive()) {
+            return back()->with('error', 'Plan ini tidak bisa dibatalkan karena statusnya '.$plan->status.'.');
+        }
+
+        // `cancelled_by` diisi otomatis dari pengguna yang sedang login —
+        // tidak ada input manual, sehingga jejak pembatalan tidak bisa
+        // diklaim oleh orang lain.
+        $plan->update([
+            'status' => 'Dibatalkan',
+            'cancelled_at' => now(),
+            'cancelled_by' => $request->user()->id,
+            'cancellation_reason' => $data['cancellation_reason'] ?? null,
+            // Catatan lama tetap dipertahankan; alasan pembatalan disimpan di
+            // kolom sendiri supaya bisa ditampilkan terpisah.
             'notes' => trim(($plan->notes ? $plan->notes.' ' : '').'Dibatalkan: '.now()->toDateTimeString()),
         ]);
 
@@ -186,6 +244,13 @@ class MaintenancePlanController extends Controller
         ]);
 
         $data['updated_by'] = $request->user()->id;
+
+        // Mengubah status menjadi Dibatalkan lewat popup "Ubah" juga harus
+        // meninggalkan jejak pembatalan, sama seperti tombol Batalkan.
+        if ($data['status'] === 'Dibatalkan' && ! $plan->cancelled_at) {
+            $data['cancelled_at'] = now();
+            $data['cancelled_by'] = $request->user()->id;
+        }
 
         $plan->update($data);
 

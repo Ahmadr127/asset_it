@@ -25,7 +25,7 @@
         </div>
     </x-card>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
         @foreach($stats as $stat)
             @php $canOpen = isset($stat['route']) && $user->hasPermission(str_starts_with($stat['route'], 'assets') ? 'asset.view' : (str_starts_with($stat['route'], 'maintenance') ? 'maintenance.view' : (str_starts_with($stat['route'], 'plans') ? 'plan.view' : 'followup.view'))); @endphp
             @if($canOpen)

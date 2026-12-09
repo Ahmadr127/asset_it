@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\FollowUpAction;
-use App\Models\MaintenanceRecord;
 use App\Models\MaintenancePlan;
+use App\Models\MaintenanceRecord;
 use App\Models\MaintenanceTarget;
 use App\Services\Integration\InventoryService;
 use Carbon\Carbon;
@@ -43,10 +43,20 @@ class DashboardController extends Controller
             ->count();
         $targetThisMonth = MaintenanceTarget::forPeriod(today()->format('Y-m'))?->target ?? 0;
 
+        // Plan yang sudah dibuat bulan ini (semua status, termasuk yang sudah
+        // Selesai/Dibatalkan) — melengkapi Target: target = rencana, angka ini
+        // = plan yang benar-benar sudah diinput.
+        $plansCreatedThisMonth = MaintenancePlan::whereMonth('created_at', today()->month)
+            ->whereYear('created_at', today()->year)
+            ->count();
+        $plansOpen = MaintenancePlan::whereIn('status', MaintenancePlan::ACTIVE_STATUSES)->count();
+
         $stats = [
             ['label' => 'Total Aset', 'value' => $totalAssets, 'icon' => 'bi-pc-display', 'color' => 'bg-sp-primary', 'route' => 'assets.index'],
             ['label' => 'Maintenance Bulan Ini', 'value' => $maintenanceThisMonth, 'icon' => 'bi-clipboard-check', 'color' => 'bg-emerald-500', 'route' => 'maintenance.index'],
             ['label' => 'Target Bulan Ini', 'value' => $targetThisMonth, 'icon' => 'bi-bullseye', 'color' => 'bg-amber-500', 'route' => 'plans.index'],
+            ['label' => 'Plan Dibuat Bulan Ini', 'value' => $plansCreatedThisMonth, 'icon' => 'bi-calendar-plus', 'color' => 'bg-sky-500', 'route' => 'plans.index'],
+            ['label' => 'Plan Aktif', 'value' => $plansOpen, 'icon' => 'bi-calendar-check', 'color' => 'bg-indigo-500', 'route' => 'plans.index'],
             ['label' => 'Tindak Lanjut Terbuka', 'value' => $openFollowUps, 'icon' => 'bi-tools', 'color' => 'bg-orange-500', 'route' => 'follow-ups.index'],
         ];
 

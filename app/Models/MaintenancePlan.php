@@ -33,7 +33,15 @@ class MaintenancePlan extends Model
     protected $fillable = [
         'asset_id', 'interval_type',
         'status', 'source', 'maintenance_record_id', 'notes', 'created_by', 'updated_by',
+        'cancelled_at', 'cancelled_by', 'cancellation_reason',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'cancelled_at' => 'datetime',
+        ];
+    }
 
     public function asset(): BelongsTo
     {
@@ -95,6 +103,14 @@ class MaintenancePlan extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * Akun login yang membatalkan plan ini.
+     */
+    public function canceller(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
     }
 
     public function isActive(): bool

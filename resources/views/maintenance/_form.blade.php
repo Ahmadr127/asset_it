@@ -107,23 +107,26 @@
                 <label class="block text-sm font-semibold text-sp-navy mb-1">Kondisi Fisik</label>
                 <x-searchable-select name="physical_condition" :options="collect($physicalConditions)->map(fn($c) => ['value' => $c, 'label' => $c])" :selected="old('physical_condition', $record?->physical_condition)" placeholder="—" />
             </div>
-            <div class="mb-3">
-                <label class="block text-sm font-semibold text-sp-navy mb-1">Kondisi Akhir</label>
-                <x-searchable-select name="final_condition" :options="collect($finalConditions)->map(fn($c) => ['value' => $c, 'label' => $c])" :selected="old('final_condition', $record?->final_condition)" placeholder="—" />
-            </div>
-                        <div class="md:col-span-3 xl:col-span-3">
+            <div class="md:col-span-2 xl:col-span-2">
                 <label class="block text-sm font-semibold text-sp-navy mb-1">Keterangan</label>
                 <textarea name="notes" rows="4" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md" placeholder="Catatan / keterangan hasil pemeriksaan...">{{ old('notes', $record?->notes) }}</textarea>
             </div>
         </div>
 
-        <h4 class="text-sm font-bold text-sp-navy mb-2 mt-4 border-b border-gray-100 pb-1 flex items-center gap-2"><i class="bi bi-arrow-repeat"></i> Tindak Lanjut & Jadwal Berikutnya</h4>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-            <div class="mb-3">
-                <label class="block text-sm font-semibold text-sp-navy mb-1">Status Tindak Lanjut</label>
-                <x-searchable-select name="follow_up_status" :options="collect($followUpStatuses)->map(fn($s) => ['value' => $s, 'label' => $s])" :selected="old('follow_up_status', $record?->follow_up_status)" placeholder="—" />
-            </div>
-            <x-input name="follow_up_target_date" label="Target Tindak Lanjut" type="date" :value="$record?->follow_up_target_date?->format('Y-m-d')" />
+        <h4 class="text-sm font-bold text-sp-navy mb-2 mt-4 border-b border-gray-100 pb-1 flex items-center gap-2"><i class="bi bi-arrow-repeat"></i> Tindak Lanjut</h4>
+        <div class="mb-4">
+            <label class="block text-sm font-semibold text-sp-navy mb-1">Status Tindak Lanjut</label>
+            <x-radio-pills
+                name="follow_up_status"
+                :options="collect($followUpStatuses)->mapWithKeys(fn ($s) => [$s => $s])->all()"
+                :selected="old('follow_up_status', $record?->follow_up_status)"
+                :colors="['Perlu' => 'amber', 'Tidak Perlu' => 'green']"
+            />
+            @if($isEdit && $record?->follow_up_status && ! in_array($record->follow_up_status, $followUpStatuses, true))
+                <p class="mt-1 text-[11px] text-gray-400">
+                    Nilai lama tersimpan: <strong>{{ $record->follow_up_status }}</strong>. Pilih salah satu opsi di atas untuk menggantinya.
+                </p>
+            @endif
         </div>
 
         <h4 class="text-sm font-bold text-sp-navy mb-2 mt-4 border-b border-gray-100 pb-1 flex items-center gap-2"><i class="bi bi-paperclip"></i> Dokumentasi</h4>

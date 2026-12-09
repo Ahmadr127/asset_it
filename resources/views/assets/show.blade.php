@@ -327,7 +327,7 @@
     <div x-show="tab === 'maintenance'">
         <x-card padding="false">
             <x-slot name="title">Riwayat Maintenance</x-slot>
-            <x-table :columns="['Nomor', 'Tanggal', 'Teknisi', 'Kondisi Akhir', 'Status', 'Aksi']" empty="Belum ada maintenance.">
+            <x-table :columns="['Nomor', 'Tanggal', 'Teknisi', 'Hasil Evaluasi', 'Status', 'Aksi']" empty="Belum ada maintenance.">
                 @foreach($asset->maintenanceRecords as $record)
                     <tr class="hover:bg-gray-50">
                         <td class="px-4 py-2.5 font-semibold">{{ $record->maintenance_no }}</td>
@@ -361,14 +361,13 @@
     <div x-show="tab === 'tindak'">
         <x-card padding="false">
             <x-slot name="title">Tindak Lanjut</x-slot>
-            <x-table :columns="['Judul', 'Prioritas', 'Status', 'Target', 'PIC']" empty="Tidak ada tindak lanjut.">
+            <x-table :columns="['Judul', 'Prioritas', 'Status', 'PIC']" empty="Tidak ada tindak lanjut.">
                 @foreach($asset->followUps as $followUp)
                     <tr>
                         <td class="px-4 py-2.5">{{ $followUp->title }}</td>
                         <td class="px-4 py-2.5">{{ $followUp->priority }}</td>
                         <td class="px-4 py-2.5">{{ $followUp->status }}</td>
-                        <td class="px-4 py-2.5 text-xs">{{ $followUp->target_date?->format('d/m/Y') ?: '—' }}</td>
-                        <td class="px-4 py-2.5">{{ $followUp->pic_name ?: $followUp->pic?->name ?: '—' }}</td>
+                        <td class="px-4 py-2.5">{{ $followUp->pic_name ?: '—' }}</td>
                     </tr>
                 @endforeach
             </x-table>

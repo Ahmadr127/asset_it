@@ -7,8 +7,8 @@ use App\Models\Asset;
 use App\Models\AssetMovement;
 use App\Models\FollowUpAction;
 use App\Models\MaintenanceChecklistDefinition;
-use App\Models\MaintenanceRecord;
 use App\Models\MaintenancePlan;
+use App\Models\MaintenanceRecord;
 use App\Models\NumberSequence;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -165,14 +165,30 @@ class MaintenanceService
                 'current_health_status' => $status,
                 'last_maintenance_date' => $record->maintenance_date->toDateString(),
                 'next_maintenance_date' => $nextDate->toDateString(),
-                'physical_condition' => $record->final_condition ?: $record->physical_condition ?: $asset->physical_condition,
+                // Kondisi fisik aset hanya diambil dari kondisi fisik record.
+                // `final_condition` sudah tidak dipakai di form (data historis
+                // tetap disimpan di record, tetapi tidak lagi menimpa master).
+                'physical_condition' => $record->physical_condition ?: $asset->physical_condition,
                 'updated_by' => $user->id,
             ]);
 
-            if ($status === EvaluationService::BAIK) {
-                FollowUpAction::where('maintenance_record_id', $record->id)->where('is_auto_generated', true)->delete();
+            // Keputusan tindak lanjut: pilihan teknisi (`follow_up_status`)
+            // menang atas hasil evaluasi.
+            //   Perlu        → selalu buat follow-up, walau hasilnya BAIK.
+            //   Tidak Perlu  → selalu hapus follow-up otomatis record ini.
+            //   kosong       → perilaku otomatis lama: hanya untuk hasil
+            //                  non-BAIK dan bila Auto Tindak Lanjut aktif.
+            $needsFollowUp = $record->follow_up_status === 'Perlu'
+                || ($record->follow_up_status !== 'Tidak Perlu'
+                    && $status !== EvaluationService::BAIK
+                    && AppSetting::get('auto_follow_up', '1') === '1');
+
+            if ($needsFollowUp) {
+                $this->maybeCreateFollowUp($record, $asset, $status, $user);
             } else {
-                $this->maybeCreateFollowUp($record, $asset, $status, $nextDate, $user);
+                FollowUpAction::where('maintenance_record_id', $record->id)
+                    ->where('is_auto_generated', true)
+                    ->delete();
             }
 
             AssetMovement::create([
@@ -290,7 +306,9 @@ class MaintenanceService
             'check_time' => $data['check_time'] ?? null,
             'technician_user_id' => $data['technician_user_id'] ?? $user->id,
             'physical_condition' => $data['physical_condition'] ?? null,
-            'final_condition' => $data['final_condition'] ?? null,
+            // `final_condition` sudah tidak ada di form. Nilai lama dipertahankan
+            // agar data historis tidak terhapus saat record lama disimpan ulang.
+            'final_condition' => $data['final_condition'] ?? $record?->final_condition,
             'user_complaint' => $data['user_complaint'] ?? null,
             'findings' => $data['findings'] ?? null,
             'root_cause' => $data['root_cause'] ?? null,
@@ -298,9 +316,10 @@ class MaintenanceService
             'recommendation' => $data['recommendation'] ?? null,
             'spare_parts_needed' => $data['spare_parts_needed'] ?? null,
             'notes' => $data['notes'] ?? null,
-            'follow_up_status' => $data['follow_up_status'] ?? null,
-            'follow_up_pic' => $data['follow_up_pic'] ?? null,
-            'follow_up_target_date' => $data['follow_up_target_date'] ?? null,
+            'follow_up_status' => $data['follow_up_status'] ?? $record?->follow_up_status,
+            // PIC tindak lanjut tidak lagi diisi dari form maintenance; dikelola
+            // di menu Tindak Lanjut. Nilai lama tetap dipertahankan.
+            'follow_up_pic' => $data['follow_up_pic'] ?? $record?->follow_up_pic,
         ];
     }
 
@@ -431,12 +450,14 @@ class MaintenanceService
         };
     }
 
-    private function maybeCreateFollowUp(MaintenanceRecord $record, Asset $asset, string $status, $nextDate, User $user): void
+    /**
+     * Buat follow-up otomatis untuk record maintenance.
+     *
+     * Keputusan perlu/tidaknya sudah diambil pemanggil (`complete()`); method ini
+     * hanya menulis record-nya. Prioritas mengikuti hasil evaluasi.
+     */
+    private function maybeCreateFollowUp(MaintenanceRecord $record, Asset $asset, string $status, User $user): void
     {
-        if ($status === EvaluationService::BAIK || AppSetting::get('auto_follow_up', '1') !== '1') {
-            return;
-        }
-
         FollowUpAction::create([
             'asset_id' => $asset->id,
             'maintenance_record_id' => $record->id,
@@ -445,7 +466,6 @@ class MaintenanceService
             'priority' => $status === EvaluationService::KRITIS ? 'Kritis' : 'Sedang',
             'status' => 'Terbuka',
             'pic_name' => $record->follow_up_pic,
-            'target_date' => $record->follow_up_target_date ?: $nextDate->toDateString(),
             'is_auto_generated' => true,
             'created_by' => $user->id,
         ]);

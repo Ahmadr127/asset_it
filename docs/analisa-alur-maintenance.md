@@ -203,9 +203,12 @@ flowchart TD
 Catatan penting:
 - Penutupan plan memakai **bulan `maintenance_date`**, ditambah klausa `orWhereNull('planned_date')`.
   Klausa ini diperlukan untuk plan hasil Assign (tanggal null) tetapi berisiko menutup plan bulan lain.
-- `physical_condition` aset ditimpa oleh `final_condition` record (`?:` chain). Konsep "kondisi fisik"
-  (A.PHYSICAL) dan "kondisi akhir teknisi" (M.FINAL) tercampur di master aset.
-- Follow-up lama **tidak ditutup** ketika kondisi membaik ke PERHATIAN; hanya dihapus bila BAIK.
+- `physical_condition` aset diperbarui dari **kondisi fisik record** saja.
+  `final_condition` (M.FINAL) sudah dihapus dari form; kolomnya tetap ada untuk data historis.
+- Status tindak lanjut hanya **Perlu / Tidak Perlu**. `Perlu` selalu membuat follow-up;
+  `Tidak Perlu` menghapus follow-up otomatis record tersebut. Bila kosong, perilaku lama
+  (auto follow-up untuk hasil non-BAIK) tetap berlaku.
+- PIC tindak lanjut tidak lagi diisi dari form maintenance; dikelola di menu Tindak Lanjut.
 
 ---
 
@@ -243,7 +246,11 @@ flowchart LR
     A -->|POST /assets/{id}/plan/cancel| G[cancel]
     G --> H[cari plan aktif aset<br/>tanpa filter bulan]
     H -->|tidak ketemu| I[error: tidak ada plan aktif]
-    H -->|ketemu| J[status = Dibatalkan + catatan waktu]
+    H -->|ketemu| J[status = Dibatalkan<br/>cancelled_at/by + alasan]
+    P[/plans tombol Batalkan/] -->|POST /plans/{id}/cancel| G2[cancelPlan]
+    G2 --> H2{status masih aktif?}
+    H2 -->|tidak| I2[error: plan tidak bisa dibatalkan]
+    H2 -->|ya| J
     K[/maintenance selesai/] --> L[tutup satu-satunya plan aktif aset<br/>tanpa filter bulan]
     L --> M[tidak ada plan aktif →<br/>buat plan Selesai, created_at = sekarang]
 ```
@@ -271,13 +278,22 @@ Fitur pendukung:
 ## 8. Alur 6 — Tindak lanjut & perbaikan
 
 ```
-complete() → status ≠ BAIK & app_settings.auto_follow_up = 1
-   → FollowUpAction (is_auto_generated = 1, status Terbuka, target_date = next_maintenance_date)
-FollowUpController → index (open/late/status), store, update (Selesai → completed_at), destroy
+complete() → keputusan tindak lanjut:
+  follow_up_status = "Perlu"       → SELALU buat FollowUpAction (walau evaluasi BAIK)
+  follow_up_status = "Tidak Perlu" → hapus FollowUpAction otomatis record ini
+  follow_up_status kosong          → buat hanya bila evaluasi ≠ BAIK & auto_follow_up = 1
+     → FollowUpAction (is_auto_generated = 1, status Terbuka, tanpa target_date)
+
+FollowUpController → index (open / status / prioritas), store (manual via modal), update, destroy
 RepairController   → store: repair_records + follow_up terkait → status "Dalam Proses"
 ```
 
+- Tindak lanjut **tidak punya tenggat** (`target_date` dihapus). Dulu nilainya diisi
+  `next_maintenance_date`, sehingga tampak seperti tenggat padahal itu jadwal servis
+  berikutnya. Prioritas mengikuti hasil evaluasi: KRITIS → `Kritis`, selain itu `Sedang`.
 - Follow-up otomatis **hanya** dibuat/dihapus oleh `complete()`; tidak ada rekonsiliasi saat record diedit.
+- Tindak lanjut manual dibuat dari tombol **Tambah Tindak Lanjut** di `/follow-ups`
+  (`is_auto_generated = 0`), dengan aset, prioritas, PIC, dan deskripsi.
 - Perbaikan (repair) tidak mengubah kondisi aset maupun status follow-up ke "Selesai" otomatis.
 
 ---
@@ -579,5 +595,6 @@ sehingga bug P0-1/P0-2 tidak terdeteksi.
 | Approve | `POST .../approve` | `maintenance_records` | — |
 | Assign | `POST /assets/{id}/plan` | `maintenance_plans` (`created_at` = sekarang, status Terjadwal) | — |
 | Cancel | `POST /assets/{id}/plan/cancel` | `maintenance_plans.status = Dibatalkan` | predikat sama dengan Assign |
+| Batalkan plan | `POST /plans/{id}/cancel` | `maintenance_plans` (`cancelled_at`, `cancelled_by`, `cancellation_reason`) | `cancelled_by` = user login (bukan input); hanya plan aktif |
 | Target | `PUT /plans/target` | `maintenance_targets` | `created_by` tertimpa |
-| Edit plan | `PUT /plans/{id}` | `maintenance_plans` | status saja (input tanggal & catatan dihapus); bisa set status apa pun (bypass `plan.cancel`) |
+| Edit plan | `PUT /plans/{id}` | `maintenance_plans` | status saja (input tanggal & catatan dihapus); set status `Dibatalkan` ikut mengisi `cancelled_at/by` |

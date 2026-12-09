@@ -58,13 +58,12 @@
                 <div class="text-xs text-gray-500">Dievaluasi {{ $maintenance->evaluated_at?->format('d/m/Y H:i') ?: '—' }}</div>
             </div>
             <div class="rounded-lg border border-gray-200 p-3">
-                <div class="text-[11px] uppercase font-semibold text-gray-500">Kondisi Fisik / Akhir</div>
-                <div class="text-lg font-bold text-sp-navy">{{ $maintenance->physical_condition ?: '—' }} → {{ $maintenance->final_condition ?: '—' }}</div>
+                <div class="text-[11px] uppercase font-semibold text-gray-500">Kondisi Fisik</div>
+                <div class="text-lg font-bold text-sp-navy">{{ $maintenance->physical_condition ?: '—' }}</div>
             </div>
             <div class="rounded-lg border border-gray-200 p-3">
                 <div class="text-[11px] uppercase font-semibold text-gray-500">Tindak Lanjut</div>
                 <div class="text-lg font-bold text-sp-navy">{{ $maintenance->follow_up_status ?: '—' }}</div>
-                <div class="text-xs text-gray-500">{{ $maintenance->follow_up_pic ?: '—' }} · {{ $maintenance->follow_up_target_date?->format('d/m/Y') ?: '—' }}</div>
             </div>
         </div>
 

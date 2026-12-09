@@ -233,6 +233,10 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
         Route::delete('plans/{plan}', [MaintenancePlanController::class, 'destroy'])->name('plans.destroy')->whereNumber('plan');
     });
 
+    Route::middleware('permission:plan.cancel')->group(function () {
+        Route::post('plans/{plan}/cancel', [MaintenancePlanController::class, 'cancelPlan'])->name('plans.cancel')->whereNumber('plan');
+    });
+
     Route::middleware('permission:plan.assign')->group(function () {
         Route::post('assets/{asset}/plan', [MaintenancePlanController::class, 'assign'])->name('assets.plan.assign');
         Route::post('assets/external/{external}/plan', [MaintenancePlanController::class, 'assignExternal'])->name('assets.external.plan.assign');

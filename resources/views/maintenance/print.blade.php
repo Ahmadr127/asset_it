@@ -112,7 +112,6 @@
         <table>
             <tbody>
                 <tr><th style="width:25%">Kondisi Fisik</th><td>{{ $maintenance->physical_condition ?: '-' }}</td></tr>
-                <tr><th>Kondisi Akhir</th><td>{{ $maintenance->final_condition ?: '-' }}</td></tr>
                 @if($maintenance->notes)
                     <tr><th>Keterangan</th><td style="white-space: pre-line">{{ $maintenance->notes }}</td></tr>
                 @else
@@ -123,7 +122,7 @@
                     <tr><th>Rekomendasi</th><td>{{ $maintenance->recommendation ?: '-' }}</td></tr>
                     <tr><th>Spare Part</th><td>{{ $maintenance->spare_parts_needed ?: '-' }}</td></tr>
                 @endif
-                <tr><th>Tindak Lanjut</th><td>{{ $maintenance->follow_up_status ?: '-' }}{{ $maintenance->follow_up_pic ? ' - PIC: '.$maintenance->follow_up_pic : '' }}</td></tr>
+                <tr><th>Tindak Lanjut</th><td>{{ $maintenance->follow_up_status ?: '-' }}</td></tr>
                 <tr><th>Jadwal Berikutnya</th><td>{{ $maintenance->next_maintenance_date?->format('d/m/Y') ?: '-' }}</td></tr>
             </tbody>
         </table>

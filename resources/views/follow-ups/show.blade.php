@@ -18,8 +18,8 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             <div><span class="text-gray-500">Status:</span> <span class="font-semibold">{{ $followUp->status }}</span></div>
             <div><span class="text-gray-500">Prioritas:</span> <span class="font-semibold">{{ $followUp->priority }}</span></div>
-            <div><span class="text-gray-500">PIC:</span> <span class="font-semibold">{{ $followUp->pic_name ?: ($followUp->pic?->name ?: '—') }}</span></div>
-            <div><span class="text-gray-500">Target:</span> <span class="font-semibold">{{ $followUp->target_date?->format('d/m/Y') ?: '—' }}</span></div>
+            <div><span class="text-gray-500">PIC:</span> <span class="font-semibold">{{ $followUp->pic_name ?: '—' }}</span></div>
+            <div><span class="text-gray-500">Sumber:</span> <span class="font-semibold">{{ $followUp->record?->maintenance_no ?: ($followUp->is_auto_generated ? 'Otomatis' : 'Manual') }}</span></div>
             <div class="md:col-span-2"><span class="text-gray-500">Deskripsi:</span> <span class="font-semibold">{{ $followUp->description ?: '—' }}</span></div>
             @if($followUp->resolution)
                 <div class="md:col-span-2"><span class="text-gray-500">Resolusi:</span> <span class="font-semibold">{{ $followUp->resolution }}</span></div>

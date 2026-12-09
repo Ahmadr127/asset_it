@@ -17,25 +17,14 @@ use Illuminate\Support\Facades\Storage;
 
 class MaintenanceController extends Controller
 {
-    /**
-     * Nilai kondisi fisik mengikuti pm-it lama (`A.PHYSICAL`).
-     */
+
     public const PHYSICAL_CONDITIONS = ['Baik', 'Cukup', 'Rusak Ringan', 'Rusak Berat'];
 
-    /**
-     * Kondisi akhir menurut teknisi (`M.FINAL` pada pm-it lama).
-     */
-    public const FINAL_CONDITIONS = ['Baik', 'Baik dengan catatan', 'Perlu Monitoring', 'Perlu Perbaikan', 'Kritis'];
 
-    /**
-     * Status checklist perawatan fisik (`M.TASK_STATUS` pada pm-it lama).
-     */
     public const CHECKLIST_STATUSES = ['Sudah dilakukan', 'Tidak diperlukan', 'Belum dilakukan'];
 
-    /**
-     * Status tindak lanjut (`M.FOLLOW_STATUS` pada pm-it lama).
-     */
-    public const FOLLOW_UP_STATUSES = ['Tidak Perlu', 'Perlu Tindak Lanjut', 'Dalam Proses', 'Selesai'];
+
+    public const FOLLOW_UP_STATUSES = ['Perlu', 'Tidak Perlu'];
 
     public function __construct(
         private readonly MaintenanceService $service,
@@ -47,9 +36,7 @@ class MaintenanceController extends Controller
     {
         $search = $request->string('search')->toString();
 
-        // Filter bulan opsional (format YYYY-MM). Kosong = semua bulan, jadi
-        // perilaku lama halaman ini tidak berubah. Dashboard mengirim bulan
-        // yang sedang dipilih lewat tautan "Lihat semua".
+    
         $month = (string) $request->input('month', '');
         if ($month !== '' && ! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
             $month = '';
@@ -129,15 +116,7 @@ class MaintenanceController extends Controller
         ]);
     }
 
-    /**
-     * Tentukan plan yang akan ditutup oleh maintenance ini.
-     *
-     * Tombol dari halaman Plan mengirim `plan_id` eksplisit. Tombol dari Master
-     * Aset tidak, jadi plan aktif aset di bulan berjalan dicari di sini — supaya
-     * kedua pintu berperilaku sama dan penautan tidak perlu ditebak di service.
-     * Bila kandidatnya lebih dari satu, jangan memilih: biarkan kosong agar
-     * admin merapikan plan gandanya lebih dulu.
-     */
+
     private function resolvePlanId(Request $request, ?Asset $asset): ?int
     {
         if ($explicit = $request->integer('plan_id')) {
@@ -319,7 +298,6 @@ class MaintenanceController extends Controller
             'technicians' => User::where('is_active', true)->orderBy('name')->get(),
             'deviceTypes' => DeviceType::where('is_active', true)->orderBy('sort_order')->get(),
             'physicalConditions' => self::PHYSICAL_CONDITIONS,
-            'finalConditions' => self::FINAL_CONDITIONS,
             'checklistStatuses' => self::CHECKLIST_STATUSES,
             'followUpStatuses' => self::FOLLOW_UP_STATUSES,
         ];
@@ -338,7 +316,6 @@ class MaintenanceController extends Controller
             'technician_user_id' => ['nullable', 'exists:users,id'],
             'status' => ['required', 'in:Draft,Selesai'],
             'physical_condition' => ['nullable', 'in:'.implode(',', self::PHYSICAL_CONDITIONS)],
-            'final_condition' => ['nullable', 'in:'.implode(',', self::FINAL_CONDITIONS)],
             'user_complaint' => ['nullable', 'string'],
             'findings' => ['nullable', 'string'],
             'root_cause' => ['nullable', 'string'],
@@ -346,9 +323,7 @@ class MaintenanceController extends Controller
             'recommendation' => ['nullable', 'string'],
             'spare_parts_needed' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
-            'follow_up_status' => ['nullable', 'string', 'max:40'],
-            'follow_up_pic' => ['nullable', 'string', 'max:150'],
-            'follow_up_target_date' => ['nullable', 'date'],
+            'follow_up_status' => ['nullable', 'in:'.implode(',', self::FOLLOW_UP_STATUSES)],
             'attachments.*' => ['nullable', 'file', 'max:10240'],
             'attachment_category' => ['nullable', 'string', 'max:40'],
             'values' => ['nullable', 'array'],
