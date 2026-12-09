@@ -570,118 +570,6 @@ class InventoryService
     }
 
     /**
-     * Riwayat serah terima aset dari API assets_rs.
-     *
-     * @return array{rows: Collection, meta: array, error: ?string}
-     */
-    public function handovers(int $externalId, array $filters = []): array
-    {
-        $page = max(1, (int) ($filters['page'] ?? 1));
-        $perPage = min(max((int) ($filters['per_page'] ?? 10), 5), 100);
-
-        try {
-            $response = $this->api->listHandovers($externalId, ['page' => $page, 'per_page' => $perPage]);
-        } catch (Throwable $e) {
-            return ['rows' => collect(), 'meta' => [], 'error' => $e->getMessage()];
-        }
-
-        return [
-            'rows' => collect($response['data']['handovers'] ?? []),
-            'meta' => (array) ($response['meta'] ?? []),
-            'error' => null,
-        ];
-    }
-
-    /**
-     * Opsi form serah terima: master API (lokasi/kondisi/status) + pengguna db_user.
-     *
-     * @return array<string, Collection|array>
-     */
-    public function handoverOptions(): array
-    {
-        $data = [];
-
-        try {
-            $data = $this->api->handoverOptions()['data'] ?? [];
-        } catch (Throwable) {
-            $data = [];
-        }
-
-        $users = collect();
-
-        try {
-            $users = Cache::remember('db_user.users', now()->addMinutes(2), fn () => $this->dbUser->allUsers());
-        } catch (Throwable) {
-            // db_user tidak tersedia; dropdown PIC kosong.
-        }
-
-        return [
-            'locations' => collect($data['locations'] ?? []),
-            'conditions' => collect($data['conditions'] ?? []),
-            'statuses' => collect($data['statuses'] ?? []),
-            'users' => $users,
-        ];
-    }
-
-    /**
-     * Buat serah terima lewat API lalu segarkan snapshot PIC pada profil lokal.
-     *
-     * @return array<string, mixed>
-     */
-    public function createHandover(int $externalId, array $data, $attachment = null): array
-    {
-        $this->guardWrites();
-
-        if (! $this->api->isConfigured()) {
-            throw new AssetsApiException('Integrasi API assets_rs belum dikonfigurasi.', 503);
-        }
-
-        $payload = [
-            'to_user_id' => $this->nullableInt($data['to_user_id'] ?? null),
-            'handover_date' => $this->nullIfBlank($data['handover_date'] ?? null),
-            'location_id' => $this->nullableInt($data['location_id'] ?? null),
-            'condition_id' => $this->nullableInt($data['condition_id'] ?? null),
-            'status_id' => $this->nullableInt($data['status_id'] ?? null),
-            'notes' => $this->nullIfBlank($data['notes'] ?? null),
-        ];
-
-        $response = $this->api->createHandover($externalId, $payload, $attachment);
-
-        // Snapshot PIC lokal disusul agar daftar/detail langsung konsisten.
-        $this->refreshByExternalId($externalId);
-
-        return $response;
-    }
-
-    /**
-     * Segarkan snapshot profil berdasarkan id master API (best effort).
-     */
-    public function refreshByExternalId(int $externalId): void
-    {
-        $profile = Asset::where('external_id', $externalId)->first();
-
-        if (! $profile) {
-            return;
-        }
-
-        try {
-            $this->refresh($profile);
-        } catch (Throwable) {
-            // Biarkan snapshot terakhir dipakai bila API sedang tidak tersedia.
-        }
-    }
-
-    /**
-     * Unduh lampiran serah terima lewat API (token tidak pernah sampai ke browser).
-     *
-     * @return array{contents: string, content_type: string, filename: ?string}
-     */
-    public function handoverAttachment(int|string $handoverId): array
-    {
-        return $this->api->downloadHandoverAttachment($handoverId);
-    }
-
-    /**
      * Segarkan snapshot profil dari API (best effort).
      */
     public function refresh(Asset $asset): Asset
@@ -759,7 +647,6 @@ class InventoryService
             'umur' => $apiAsset['umur'] ?? null,
             'deskripsi' => $apiAsset['deskripsi'] ?? $profile?->deskripsi,
             'harus_dicek_fisik' => (bool) ($apiAsset['harus_dicek_fisik'] ?? $profile?->harus_dicek_fisik ?? false),
-            'handover_terakhir' => $apiAsset['handover_terakhir'] ?? $payload['handover_terakhir'] ?? null,
             'source_updated_at' => $apiAsset['updated_at'] ?? null,
             'current_health_status' => $profile?->current_health_status ?? 'BELUM_DIEVALUASI',
             'next_maintenance_date' => $profile?->next_maintenance_date,
@@ -808,7 +695,6 @@ class InventoryService
             'umur' => $asset->api_payload['umur'] ?? null,
             'deskripsi' => $asset->deskripsi,
             'harus_dicek_fisik' => (bool) $asset->harus_dicek_fisik,
-            'handover_terakhir' => $asset->api_payload['handover_terakhir'] ?? null,
             'source_updated_at' => $asset->source_updated_at,
             'current_health_status' => $asset->current_health_status,
             'next_maintenance_date' => $asset->next_maintenance_date,

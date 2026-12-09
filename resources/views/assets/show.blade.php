@@ -1,4 +1,4 @@
-@extends('layouts.app')
+﻿@extends('layouts.app')
 
 @section('title', 'Detail Aset')
 
@@ -32,9 +32,6 @@
                 </a>
             @endif
             @if($asset->external_id)
-                <a href="{{ route('assets.handovers.index', $asset) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-gray-600 border border-gray-300 rounded-md bg-white hover:bg-gray-50">
-                    <i class="bi bi-arrow-left-right"></i> Serah Terima
-                </a>
                 @if(config('services.assets_api.web_url'))
                     <a href="{{ rtrim(config('services.assets_api.web_url'), '/').'/fixed-assets/'.$asset->external_id }}" target="_blank" rel="noopener"
                        class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-gray-600 border border-gray-300 rounded-md bg-white hover:bg-gray-50" title="Buka di assets_rs">
@@ -115,20 +112,6 @@
             </div>
         @endif
 
-        @php $lastHandover = $asset->api_payload['handover_terakhir'] ?? null; @endphp
-        @if($lastHandover)
-            <div class="border-t border-gray-100 mt-4 pt-3">
-                <div class="text-[11px] uppercase font-semibold text-gray-400 mb-1">Serah Terima Terakhir</div>
-                <div class="text-sm">
-                    {{ ! empty($lastHandover['handover_date']) ? \Carbon\Carbon::parse($lastHandover['handover_date'])->format('d/m/Y') : '—' }}
-                    · <span class="font-mono text-xs">{{ $lastHandover['document_number'] ?? '—' }}</span>
-                </div>
-                <div class="text-xs text-gray-500">
-                    {{ $lastHandover['from_pic_name'] ?? '-' }} → {{ $lastHandover['to_pic_name'] ?? '-' }}
-                </div>
-            </div>
-        @endif
-
         <div class="border-t border-gray-100 mt-4">
             <h4 class="text-sm font-bold text-sp-navy mt-3 mb-2">Spesifikasi Tambahan</h4>
             <x-dynamic-values :groups="$assetGroups" :values="$assetValues" />
@@ -137,7 +120,7 @@
     </x-card>
 
     <div class="flex flex-wrap gap-1 border-b border-gray-200">
-        @foreach(['ringkasan' => 'Penugasan', 'serah' => 'Serah Terima', 'storage' => 'Storage', 'maintenance' => 'Maintenance', 'plan' => 'Plan', 'tindak' => 'Tindak Lanjut'] as $key => $label)
+        @foreach(['ringkasan' => 'Penugasan', 'storage' => 'Storage', 'maintenance' => 'Maintenance', 'plan' => 'Plan', 'tindak' => 'Tindak Lanjut'] as $key => $label)
             <button @click="tab = '{{ $key }}'" :class="tab === '{{ $key }}' ? 'border-sp-primary text-sp-primary' : 'border-transparent text-gray-500 hover:text-sp-navy'" class="px-4 py-2 text-sm font-semibold border-b-2 -mb-px">
                 {{ $label }}
             </button>
@@ -216,71 +199,6 @@
                     </tr>
                 @endforeach
             </x-table>
-        </x-card>
-    </div>
-
-    <div x-show="tab === 'serah'" class="space-y-4">
-        <x-card padding="false">
-            <x-slot name="title">Riwayat Serah Terima</x-slot>
-            <x-slot name="subtitle">Dokumen resmi dari <span class="font-mono">assets_rs</span></x-slot>
-            <x-slot name="actions">
-                @if(auth()->user()->hasPermission('asset.update') && $asset->external_id)
-                    <a href="{{ route('assets.handovers.create', $asset) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-white rounded-md bg-sp-primary hover:bg-sp-primary-dark">
-                        <i class="bi bi-plus-lg"></i> Buat Serah Terima
-                    </a>
-                @endif
-            </x-slot>
-
-            @if(! $asset->external_id)
-                <div class="px-4 py-3 text-xs text-gray-500">
-                    Aset ini belum tertaut ke master <span class="font-mono">assets_rs</span>, sehingga tidak memiliki dokumen serah terima.
-                </div>
-            @elseif($handoverError)
-                <div class="mx-4 my-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                    <i class="bi bi-exclamation-triangle"></i> Riwayat serah terima tidak dapat dibaca dari API: {{ $handoverError }}
-                </div>
-            @else
-                <x-table :columns="['Tanggal', 'Nomor', 'Dari', 'Kepada', 'Lokasi', 'Catatan', '']"
-                         empty="Belum ada serah terima untuk aset ini." class="border-0 rounded-none shadow-none">
-                    @foreach($handovers as $row)
-                        <tr class="hover:bg-gray-50">
-                            <td class="px-4 py-2.5 text-xs whitespace-nowrap">
-                                {{ ! empty($row['handover_date']) ? \Carbon\Carbon::parse($row['handover_date'])->format('d/m/Y') : '—' }}
-                            </td>
-                            <td class="px-4 py-2.5 text-xs font-mono">
-                                {{ $row['document_number'] ?? '—' }}
-                                @if(! empty($row['status']))<div class="text-gray-400 font-sans">{{ $row['status'] }}</div>@endif
-                            </td>
-                            <td class="px-4 py-2.5 text-xs">
-                                {{ $row['from']['nama'] ?? '—' }}
-                                @if(! empty($row['from']['unit']))<div class="text-gray-400">{{ $row['from']['unit'] }}</div>@endif
-                            </td>
-                            <td class="px-4 py-2.5 text-xs">
-                                {{ $row['to']['nama'] ?? '—' }}
-                                @if(! empty($row['to']['unit']))<div class="text-gray-400">{{ $row['to']['unit'] }}</div>@endif
-                            </td>
-                            <td class="px-4 py-2.5 text-xs">{{ $row['location'] ?? '—' }}</td>
-                            <td class="px-4 py-2.5 text-xs">{{ $row['notes'] ?? '—' }}</td>
-                            <td class="px-4 py-2.5 text-right">
-                                @if(! empty($row['has_attachment']) && ! empty($row['id']))
-                                    <a href="{{ route('handovers.attachment', $row['id']) }}"
-                                       class="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-sp-primary border border-gray-300 rounded-md bg-white hover:bg-gray-50"
-                                       title="Unduh lampiran">
-                                        <i class="bi bi-paperclip"></i>
-                                    </a>
-                                @endif
-                            </td>
-                        </tr>
-                    @endforeach
-                </x-table>
-                @if($handovers->isNotEmpty())
-                    <div class="px-4 py-2 border-t border-gray-100 text-right">
-                        <a href="{{ route('assets.handovers.index', $asset) }}" class="text-xs font-semibold text-sp-primary hover:underline">
-                            Lihat semua riwayat serah terima →
-                        </a>
-                    </div>
-                @endif
-            @endif
         </x-card>
     </div>
 

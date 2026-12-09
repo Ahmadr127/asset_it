@@ -132,7 +132,7 @@ flowchart TD
 ```
 
 Poin penting:
-- Master identitas (kode, PIC, lokasi, status, kondisi, nilai, serah terima) **milik API `assets_rs`**.
+- Master identitas (kode, PIC, lokasi, status, kondisi, nilai) **milik API `assets_rs`**.
   Tabel `assets` = profil PM (hostname, spesifikasi, jenis, kesehatan, plan).
 - `device_type_id` **tidak ditebak** dari API (keputusan D16/D18). Profil baru selalu `NULL`.
 - Efek samping: `searchMaster()` **membuat profil** untuk 20 hasil pencarian (write ke DB hanya karena
@@ -543,8 +543,7 @@ sehingga bug P0-1/P0-2 tidak terdeteksi.
 - `bulkAssign()` + route `plans/bulk-assign` adalah dead code (selalu redirect).
 - `$technicians` masih dikirim ke view `plans.index` tetapi tidak dipakai.
 - `$chartPlans` dan `MaintenanceTarget::progress()` dihitung/disediakan tetapi tidak dipakai view.
-- Lampiran maintenance **tidak punya route unduh** (hanya upload & delete, disk `local` = privat),
-  berbeda dengan lampiran serah terima yang punya proxy download.
+- Lampiran maintenance **tidak punya route unduh** (hanya upload & delete, disk `local` = privat).
 - Form maintenance tidak menyediakan input `follow_up_pic` walau kolom & `baseAttributes` mendukungnya.
 - `MaintenanceController::index` mengirim `healths` tetapi view tidak merender filter `health`
   (filter tetap bisa dipakai lewat query string).

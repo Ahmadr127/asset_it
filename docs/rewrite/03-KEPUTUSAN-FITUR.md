@@ -80,13 +80,17 @@
 - Penulisan bisa dimatikan sementara lewat `ASSETS_API_WRITES=false`; sinkronisasi otomatis user
   setelah CRUD `db_user` default **nonaktif** (`ASSETS_API_SYNC_USERS=false`), aksi manual tetap tersedia.
 
-## D14 â€” Serah terima aset (handover)
-**Jawaban: dibawa penuh seperti sistem lama.**
-- Dokumen serah terima resmi disimpan di API `assets_rs` (`POST/GET /assets/{id}/handovers`).
-- Form mengikuti pm-it: PIC baru (dari `db_user`), tanggal, lokasi, kondisi, status, catatan, lampiran.
-- Lampiran PDF/JPG/PNG â‰¤5 MB; diunduh lewat proxy server agar kredensial API tidak terekspos.
-- Riwayat ditampilkan pada tab **Serah Terima** di detail aset dan halaman riwayat berpaginasi.
-- Aset tanpa `external_id` (profil lokal) tidak memiliki serah terima.
+## D14 — Serah terima aset (handover) — **DIHAPUS 2026-12-09**
+**Keputusan: fitur dihapus seluruhnya dari `asset_it`.**
+- Alasan: alur serah terima sudah ditangani penuh di aplikasi `assets_rs`; menduplikasinya
+  di sini menambah permukaan yang harus dijaga tanpa memberi nilai tambah.
+- Yang dihapus: `HandoverController`, view `handovers/index` + `handovers/create`, route
+  `assets.handovers.*` & `handovers.attachment`, method `handovers()`, `handoverOptions()`,
+  `createHandover()`, `handoverAttachment()`, `refreshByExternalId()` di `InventoryService`,
+  method API terkait + helper `multipart()` di `AssetsApiClient`, tab **Serah Terima**,
+  tombol **Serah Terima**/**Buat Serah Terima**, dan panel **Serah Terima Terakhir** di detail aset.
+- `handover_terakhir` tidak lagi dipetakan ke payload aset.
+- Untuk serah terima, pengguna diarahkan ke `assets_rs` lewat tombol "Buka di assets_rs".
 
 ## D15 â€” Login sepenuhnya dari `db_user`
 **Jawaban: kredensial mengikuti `db_user.users` (sistem-user).**

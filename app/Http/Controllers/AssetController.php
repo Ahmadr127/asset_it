@@ -203,26 +203,11 @@ class AssetController extends Controller
         $assetValues = $this->fields->loadAssetValues($asset);
         $assetGroups = $this->fields->groupsFor('asset', $asset);
 
-        // Riwayat serah terima resmi dari API assets_rs (read-only, best effort).
-        $handovers = collect();
-        $handoverError = null;
-
-        if ($asset->external_id) {
-            $handovers = \Illuminate\Support\Facades\Cache::remember('asset.handovers.'.$asset->external_id, now()->addMinutes(5), function () use ($asset) {
-                $result = $this->inventory->handovers($asset->external_id, ['page' => 1, 'per_page' => 10]);
-                return ['rows' => $result['rows'], 'error' => $result['error']];
-            });
-            $handoverError = $handovers['error'] ?? null;
-            $handovers = $handovers['rows'] ?? collect();
-        }
-
         return view('assets.show', [
             'asset' => $asset,
             'assetValues' => $assetValues,
             'assetGroups' => $assetGroups,
             'dbUsers' => $this->safeUsers(),
-            'handovers' => $handovers,
-            'handoverError' => $handoverError,
             'assetTypeName' => $this->inventory->assetTypeName(),
         ]);
     }

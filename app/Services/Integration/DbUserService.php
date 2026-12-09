@@ -327,7 +327,7 @@ class DbUserService
 
         if ($used > 0) {
             throw ValidationException::withMessages([
-                'user' => 'User masih menjadi PIC aset. Pindahkan PIC lewat serah terima terlebih dahulu.',
+                'user' => 'User masih menjadi PIC aset. Ganti PIC aset tersebut terlebih dahulu.',
             ]);
         }
 

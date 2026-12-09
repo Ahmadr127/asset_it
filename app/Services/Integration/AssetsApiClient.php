@@ -102,82 +102,6 @@ class AssetsApiClient
         return $this->request('GET', '/master/options');
     }
 
-    public function handoverOptions(): array
-    {
-        return $this->request('GET', '/handover-options');
-    }
-
-    public function listHandovers(int|string $externalId, array $params = []): array
-    {
-        return $this->request('GET', '/assets/'.rawurlencode((string) $externalId).'/handovers', ['query' => $this->clean($params)]);
-    }
-
-    public function listAllHandovers(array $params = []): array
-    {
-        return $this->request('GET', '/handovers', ['query' => $this->clean($params)]);
-    }
-
-    public function createHandover(int|string $externalId, array $payload, $attachment = null): array
-    {
-        $options = ['json' => $payload];
-
-        if ($attachment) {
-            // API menerima multipart saat ada lampiran (mengikuti implementasi pm-it lama).
-            $options = ['multipart' => $this->multipart($payload, $attachment)];
-        }
-
-        return $this->request('POST', '/assets/'.rawurlencode((string) $externalId).'/handovers', $options);
-    }
-
-    /**
-     * Ambil lampiran serah terima (biner) memakai Basic Auth yang sama.
-     *
-     * @return array{contents: string, content_type: string, filename: ?string}
-     */
-    public function downloadHandoverAttachment(int|string $handoverId): array
-    {
-        if (! $this->isConfigured()) {
-            throw new AssetsApiException('Username/password API assets_rs belum diisi (ASSETS_API_USERNAME / ASSETS_API_PASSWORD).', 503);
-        }
-
-        $url = $this->baseUrl.'/handovers/'.rawurlencode((string) $handoverId).'/attachment';
-
-        try {
-            $response = Http::withBasicAuth($this->username, $this->password)
-                ->timeout($this->timeout)
-                ->withHeaders(['Accept' => '*/*'])
-                ->get($url);
-        } catch (Throwable $e) {
-            throw new AssetsApiException('Tidak dapat menghubungi API assets_rs: '.$e->getMessage(), 502, null, [], $e);
-        }
-
-        if ($response->failed()) {
-            $json = $response->json();
-            $status = $response->status() >= 400 && $response->status() < 500 ? $response->status() : 502;
-
-            throw new AssetsApiException(
-                is_array($json) && isset($json['message'])
-                    ? (string) $json['message']
-                    : 'Lampiran tidak dapat diambil (HTTP '.$response->status().').',
-                $status,
-                is_array($json) ? $json : null
-            );
-        }
-
-        $disposition = (string) $response->header('Content-Disposition');
-        $filename = null;
-
-        if ($disposition !== '' && preg_match('/filename\*?=(?:UTF-8\'\')?"?([^";]+)"?/i', $disposition, $matches)) {
-            $filename = rawurldecode(trim($matches[1], '"'));
-        }
-
-        return [
-            'contents' => $response->body(),
-            'content_type' => $response->header('Content-Type') ?: 'application/octet-stream',
-            'filename' => $filename,
-        ];
-    }
-
     public function listUsers(array $params = []): array
     {
         return $this->request('GET', '/users', ['query' => $this->clean($params)]);
@@ -273,33 +197,5 @@ class AssetsApiClient
         return array_filter($params, static function ($value) {
             return ! ($value === null || $value === '');
         });
-    }
-
-    /**
-     * Susun payload multipart: field biasa + satu file lampiran.
-     *
-     * @param  array<string, mixed>  $payload
-     * @return array<int, array<string, mixed>>
-     */
-    private function multipart(array $payload, $attachment): array
-    {
-        $parts = [];
-
-        foreach ($payload as $name => $value) {
-            if ($value === null || $value === '') {
-                continue;
-            }
-
-            $parts[] = ['name' => $name, 'contents' => (string) $value];
-        }
-
-        $parts[] = [
-            'name' => 'attachment',
-            'contents' => fopen($attachment->getRealPath(), 'r'),
-            'filename' => $attachment->getClientOriginalName(),
-            'headers' => ['Content-Type' => $attachment->getMimeType() ?: 'application/octet-stream'],
-        ];
-
-        return $parts;
     }
 }

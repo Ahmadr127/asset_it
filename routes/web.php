@@ -9,7 +9,6 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeviceTypeController;
 use App\Http\Controllers\DirectoryUserController;
 use App\Http\Controllers\FollowUpController;
-use App\Http\Controllers\HandoverController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaintenancePlanController;
@@ -139,23 +138,9 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
         Route::post('assets', [AssetController::class, 'store'])->name('assets.store');
     });
 
-    Route::middleware('permission:asset.view')->group(function () {
-        // Riwayat serah terima aset (dibaca dari API assets_rs).
-        Route::get('assets/{asset}/handovers', [HandoverController::class, 'index'])->name('assets.handovers.index');
-
-        // Unduh lampiran serah terima (proxy token, hanya butuh izin lihat).
-        Route::get('handovers/{handover}/attachment', [HandoverController::class, 'attachment'])
-            ->whereNumber('handover')
-            ->name('handovers.attachment');
-    });
-
     Route::middleware('permission:asset.update')->group(function () {
         Route::get('assets/{asset}/edit', [AssetController::class, 'edit'])->name('assets.edit');
         Route::put('assets/{asset}', [AssetController::class, 'update'])->name('assets.update');
-
-        // Serah terima aset (data resmi di API assets_rs).
-        Route::get('assets/{asset}/handovers/create', [HandoverController::class, 'create'])->name('assets.handovers.create');
-        Route::post('assets/{asset}/handovers', [HandoverController::class, 'store'])->name('assets.handovers.store');
 
         Route::post('assets/{asset}/assignments', [AssetAssignmentController::class, 'store'])->name('assets.assignments.store');
         Route::post('assets/{asset}/assignments/{assignment}/release', [AssetAssignmentController::class, 'release'])->name('assets.assignments.release');
