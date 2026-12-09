@@ -105,19 +105,61 @@
         </x-card>
     </div>
 
+    @php
+        $prevMonth = $monthStart->copy()->subMonth()->format('Y-m');
+        $nextMonth = $monthStart->copy()->addMonth()->format('Y-m');
+    @endphp
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+            <h3 class="text-sm font-bold text-sp-navy">Ringkasan Bulanan</h3>
+            <p class="text-xs text-gray-500">Rencana dan maintenance pada bulan yang dipilih.</p>
+        </div>
+        <form method="GET" class="flex items-center gap-2">
+            <a href="{{ route('dashboard', ['month' => $prevMonth]) }}"
+               class="px-2 py-1.5 text-sm font-semibold text-gray-600 border border-gray-300 rounded-md bg-white hover:bg-gray-50"
+               title="Bulan sebelumnya">&laquo;</a>
+            <input type="month" name="month" value="{{ $selectedMonth }}"
+                   onchange="this.form.submit()"
+                   class="px-3 py-1.5 text-sm border border-gray-300 rounded-md bg-white">
+            <a href="{{ route('dashboard', ['month' => $nextMonth]) }}"
+               class="px-2 py-1.5 text-sm font-semibold text-gray-600 border border-gray-300 rounded-md bg-white hover:bg-gray-50"
+               title="Bulan berikutnya">&raquo;</a>
+            @if($selectedMonth !== now()->format('Y-m'))
+                <a href="{{ route('dashboard') }}" class="text-xs font-semibold text-sp-primary hover:underline whitespace-nowrap">Bulan ini</a>
+            @endif
+        </form>
+    </div>
+
     <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <x-card padding="false">
-            <x-slot name="title">Rencana Terdekat</x-slot>
+            <x-slot name="titleHtml">
+                <span class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <span class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Target {{ $monthStart->translatedFormat('M Y') }}</span>
+                    <span class="text-xl font-extrabold text-sp-navy">{{ $monthTargetValue }}</span>
+                </span>
+            </x-slot>
+            <x-slot name="subtitle">
+                {{ $upcoming->count() }} plan pada bulan ini · realisasi {{ $monthActualValue }} ({{ $monthProgress }}%)
+            </x-slot>
             <x-slot name="actions">
                 @if($user->hasPermission('plan.view'))
-                    <a href="{{ route('plans.index') }}" class="text-xs font-semibold text-sp-primary hover:underline">Lihat semua</a>
+                    <a href="{{ route('plans.index', ['month' => $selectedMonth]) }}" class="text-xs font-semibold text-sp-primary hover:underline">Lihat semua</a>
                 @endif
             </x-slot>
-            <x-table :columns="['Tanggal', 'Aset', 'Pengguna', 'Status']" empty="Tidak ada plan mendatang.">
+            <x-table :columns="['Tanggal', 'Aset', 'Pengguna', 'Status']" empty="Tidak ada plan pada bulan ini.">
                 @foreach($upcoming as $plan)
+                    @php $record = $plan->resolvedRecord(); @endphp
                     <tr class="hover:bg-gray-50">
                         <td class="px-4 py-2.5 text-xs">
-                            <span class="{{ $plan->planned_date->isPast() ? 'text-red-600 font-semibold' : '' }}">{{ $plan->planned_date->format('d/m/Y') }}</span>
+                            @if($record?->maintenance_date)
+                                <span class="text-emerald-700 font-semibold">{{ $record->maintenance_date->format('d/m/Y') }}</span>
+                                <div class="text-[10px] text-gray-400">realisasi</div>
+                            @elseif($plan->planned_date)
+                                <span class="{{ $plan->planned_date->isPast() ? 'text-red-600 font-semibold' : '' }}">{{ $plan->planned_date->format('d/m/Y') }}</span>
+                                <div class="text-[10px] text-gray-400">rencana</div>
+                            @else
+                                <span class="text-gray-400">Belum dijadwalkan</span>
+                            @endif
                         </td>
                         <td class="px-4 py-2.5">
                             @if($user->hasPermission('asset.view'))
@@ -128,20 +170,39 @@
                             <div class="text-[11px] text-gray-400">{{ $plan->asset?->deviceType?->name }}</div>
                         </td>
                         <td class="px-4 py-2.5 text-xs">{{ $plan->asset?->pic_name ?: '—' }}</td>
-                        <td class="px-4 py-2.5 text-xs">{{ $plan->status }}</td>
+                        <td class="px-4 py-2.5 text-xs">
+                            @php
+                                $statusColor = match($plan->status) {
+                                    'Selesai' => 'bg-emerald-100 text-emerald-700',
+                                    'Dalam Proses' => 'bg-blue-100 text-blue-700',
+                                    'Ditunda' => 'bg-amber-100 text-amber-700',
+                                    'Dibatalkan' => 'bg-gray-100 text-gray-500',
+                                    default => 'bg-gray-100 text-gray-600',
+                                };
+                            @endphp
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold {{ $statusColor }}">{{ $plan->status }}</span>
+                        </td>
                     </tr>
                 @endforeach
             </x-table>
         </x-card>
 
         <x-card padding="false">
-            <x-slot name="title">Maintenance Terbaru</x-slot>
+            <x-slot name="titleHtml">
+                <span class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <span class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Realisasi {{ $monthStart->translatedFormat('M Y') }}</span>
+                    <span class="text-xl font-extrabold text-emerald-700">{{ $monthActualValue }}</span>
+                </span>
+            </x-slot>
+            <x-slot name="subtitle">
+                {{ $recentTotal }} record pada bulan ini · dari target {{ $monthTargetValue }}
+            </x-slot>
             <x-slot name="actions">
                 @if($user->hasPermission('maintenance.view'))
-                    <a href="{{ route('maintenance.index') }}" class="text-xs font-semibold text-sp-primary hover:underline">Lihat semua</a>
+                    <a href="{{ route('maintenance.index', ['month' => $selectedMonth]) }}" class="text-xs font-semibold text-sp-primary hover:underline">Lihat semua</a>
                 @endif
             </x-slot>
-            <x-table :columns="['Nomor', 'Tanggal', 'Aset', 'Hasil', 'Status']" empty="Belum ada maintenance.">
+            <x-table :columns="['Nomor', 'Tanggal', 'Aset', 'Hasil', 'Status']" empty="Belum ada maintenance pada bulan ini.">
                 @foreach($recentRecords as $record)
                     <tr class="hover:bg-gray-50">
                         <td class="px-4 py-2.5 text-xs font-semibold">
@@ -168,25 +229,6 @@
                     </tr>
                 @endforeach
             </x-table>
-        </x-card>
-    </div>
-    <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <x-card title="Komposisi Status Evaluasi" subtitle="Record maintenance selesai">
-            <x-chart
-                type="doughnut"
-                :labels="collect($evalComposition)->keys()->map(fn($k) => str_replace('_', ' ', $k))->values()->all()"
-                :datasets="[[ 'data' => collect($evalComposition)->values()->all(), 'backgroundColor' => ['#10b981', '#f59e0b', '#ef4444', '#9ca3af'] ]]"
-                :height="240"
-            />
-        </x-card>
-        <x-card title="Maintenance per Jenis Perangkat" subtitle="Jumlah selesai">
-            <x-chart
-                type="bar"
-                :labels="$byDeviceType->pluck('name')->all()"
-                :datasets="[[ 'label' => 'Selesai', 'data' => $byDeviceType->pluck('total')->all(), 'backgroundColor' => 'rgba(0, 119, 116, 0.65)', 'borderColor' => '#007774', 'borderWidth' => 1, 'borderRadius' => 4 ]]"
-                :height="240"
-                :options="['indexAxis' => 'y']"
-            />
         </x-card>
     </div>
     <script>

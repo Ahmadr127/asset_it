@@ -31,7 +31,7 @@ muncul beberapa jalur yang saling bertabrakan:
 
 ### 1a. Status perbaikan (putaran 2 — 2026-12-08)
 
-Temuan #1–#8 sudah dikerjakan; #9–#13 masih terbuka.
+Temuan #1–#9 sudah dikerjakan; P2-9 s/d P2-13 masih terbuka.
 
 | # | Temuan | Status | Perbaikan |
 |---|---|---|---|
@@ -43,6 +43,7 @@ Temuan #1–#8 sudah dikerjakan; #9–#13 masih terbuka.
 | 6 | `plan_id` record tidak pernah terisi | ✅ Selesai | `plan_id` diteruskan dari halaman Plan **dan** di-resolve otomatis di `MaintenanceController::resolvePlanId()` untuk pintu Master Aset |
 | 7 | Relasi record↔plan terbelah dua arah | ✅ Selesai | `MaintenancePlan::record()` = `belongsTo(..., 'maintenance_record_id')`; ditambah `records()` + `resolvedRecord()`; kedua arah diisi bersamaan oleh `syncPlan()` |
 | 8 | `complete()` tidak idempoten | ✅ Selesai | Guard `if ($record->completed_at !== null) return $record->fresh();` di awal `complete()` |
+| 9 | Periode plan ditulis ulang di tiap tempat | ✅ Selesai | Scope `MaintenancePlan::inPeriod()` dipakai bersama `/plans` + dashboard (lihat §10a) |
 
 **Sumber kebenaran realisasi (T2.7).** Realisasi = `maintenance_records` berstatus `Selesai` pada
 periode, dihitung oleh `MaintenanceTarget::actualForPeriod()`. Agar tabel `/plans` tidak lagi berbeda
@@ -293,11 +294,45 @@ Tidak ada penolakan (reject) atau alur balik ke Draft; approver bebas menyetujui
 | Jatuh Tempo / Terlambat | `maintenance_plans.planned_date` | **plan tanggal NULL tidak terhitung** |
 | Tindak Lanjut Terbuka | `follow_up_actions` status ∉ (Selesai, Dibatalkan) | — |
 | Menunggu Approval | `maintenance_records.approval_status` | — |
-| Target vs Realisasi 6 bulan | `maintenance_targets` + record Selesai | `chartPlans` dihitung tapi **tidak dipakai** |
-| Komposisi Status Evaluasi | record Selesai (semua waktu) | berbeda basis dengan "Kesehatan Aset" (tabel `assets`) |
-| Maintenance per Jenis | join `assets` → `device_types` | label "Tanpa Jenis" untuk profil tanpa jenis |
-| Rencana Terdekat | plan `planned_date >= today` | **plan tanggal NULL tidak muncul**, kolom Teknisi selalu "—" |
-| Tooltip aset di-assign | `source = ASSIGN` + `planned_date` bulan tsb | selalu kosong karena tanggal NULL |
+| Target vs Realisasi 6 bulan | `maintenance_targets` + record Selesai | 6 bulan terakhir, tidak ikut filter bulan |
+| Kesehatan Aset | tabel `assets` (`current_health_status`) + `DeviceType::withCount` | — |
+| Card Target (kiri) | `MaintenanceTarget::forPeriod($selectedMonth)` | ikut filter bulan; judul card = angka target |
+| Card Realisasi (kanan) | `MaintenanceTarget::actualForPeriod($selectedMonth)` | ikut filter bulan; judul card = angka realisasi |
+
+### 10a. Filter bulan di dashboard (2026-12-08)
+
+Kedua card ringkasan memakai satu pemilih bulan (`?month=YYYY-MM`, default bulan
+berjalan). Nilai tidak valid (mis. `2026-13`, `abc`) dikembalikan ke bulan berjalan,
+bukan error.
+
+Kedua card **tidak lagi memakai judul teks** ("Rencana Terdekat" / "Maintenance
+Terbaru"). Kepala card berisi angka bulan terpilih:
+
+- card kiri — `Target <bulan> <angka target>`, subjudul `<n> plan pada bulan ini · realisasi <x> (<y>%)`;
+- card kanan — `Realisasi <bulan> <angka realisasi>`, subjudul `<n> record pada bulan ini · dari target <t>`.
+
+Karena judul perlu penekanan (angka besar), komponen `x-card` menerima slot baru
+`titleHtml` yang dirender tanpa escape. Isinya **hanya** boleh berasal dari template
+Blade sendiri — jangan pernah diisi input pengguna. `title` biasa tetap berperilaku
+seperti sebelumnya (di-escape, dirender sebagai `<h5>`).
+
+Penting: variabel string bulan **tidak** boleh bernama `$month` di
+`DashboardController::index()`, karena loop grafik tren memakai `$month` untuk objek
+Carbon. Nama yang dipakai: `$selectedMonth` (string) + `$monthStart`/`$monthEnd`.
+
+Periode plan memakai scope `MaintenancePlan::inPeriod()` — **satu definisi** yang
+dipakai bersama oleh `/plans` dan dashboard, sehingga jumlah plan pada kedua tempat
+tidak bisa berbeda. Aturannya:
+
+1. `planned_date` di dalam periode;
+2. `planned_date` kosong (data lama) → `created_at` di dalam periode;
+3. tanggal realisasi record (`maintenance_date`, status `Selesai`) di dalam periode.
+
+Karena aturan (3), satu plan bisa muncul di **dua** bulan: bulan rencana dan bulan
+realisasi. Ini disengaja agar plan tidak "hilang" dari kalender bulan realisasinya.
+
+`/maintenance` juga menerima `?month=YYYY-MM` (opsional; kosong = semua bulan) supaya
+tautan "Lihat semua" dari dashboard membawa bulan yang sedang dipilih.
 
 ---
 

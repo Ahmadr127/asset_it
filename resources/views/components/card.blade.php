@@ -6,11 +6,20 @@
     'padding' => true,
 ])
 
+@php
+    // Slot `titleHtml` dipakai bila judul perlu penekanan (angka besar, badge,
+    // dsb). Slot ini dirender tanpa escape, jadi isinya harus berasal dari
+    // template Blade sendiri — jangan pernah diisi input pengguna.
+    $titleHtml = $titleHtml ?? null;
+@endphp
+
 <div {{ $attributes->merge(['class' => 'bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden']) }}>
-    @if($title || !empty($actions))
+    @if($title || $titleHtml || !empty($actions))
         <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100">
             <div class="min-w-0">
-                @if($title)
+                @if($titleHtml)
+                    <div class="font-bold text-sp-navy">{!! $titleHtml !!}</div>
+                @elseif($title)
                     <h5 class="font-bold text-sp-navy">{{ $title }}</h5>
                 @endif
                 @if($subtitle)

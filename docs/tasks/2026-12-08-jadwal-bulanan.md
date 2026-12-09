@@ -28,6 +28,24 @@ direvisi:
 
 Detail dan hasil uji ada di `docs/analisa-alur-maintenance.md` bagian 1a.
 
+## Revisi putaran 3 — kartu dashboard mengikuti bulan
+
+- **T4.1/T4.4 direvisi.** Card "Komposisi Status Evaluasi" dan "Maintenance per Jenis Perangkat"
+  **dihapus** (query-nya juga dibuang dari controller, bukan hanya disembunyikan di view).
+- **T4.7 (baru).** Kartu **Rencana Terdekat** dan **Maintenance Terbaru** kini punya satu pemilih
+  bulan bersama (`?month=YYYY-MM`, default bulan berjalan). Rencana Terdekat menampilkan **semua**
+  plan pada bulan itu (bukan hanya `planned_date >= today` dan bukan hanya status aktif), diurutkan
+  memakai `referenceDate()` (tanggal realisasi bila sudah ada).
+- **T4.8 (baru).** Predikat periode plan diekstrak menjadi scope `MaintenancePlan::inPeriod()` dan
+  dipakai bersama oleh `/plans` + dashboard, sehingga jumlah plan di kedua tempat tidak bisa berbeda.
+- **T4.9 (baru).** Tooltip grafik tren dipisah per balok: abu-abu (Target) = daftar plan yang sudah
+  dibuat; hijau (Realisasi) = daftar record `Selesai`. Sebelumnya tooltip global sehingga balok
+  realisasi menampilkan daftar plan.
+- **T4.10 (baru).** `/maintenance` menerima `?month=YYYY-MM` (opsional) agar tautan "Lihat semua"
+  dari dashboard membawa bulan yang dipilih.
+
+Detail: `docs/analisa-alur-maintenance.md` bagian 10 dan 10a.
+
 ## Keputusan yang sudah disepakati
 
 - Hapus trigger lama: **auto-create saat maintenance selesai + tombol Generate + form tambah manual**.
@@ -155,21 +173,29 @@ migration baru, `app/Models/MaintenanceTarget.php`,
 
 - [x] **T4.1** Query 6 bulan terakhir:
   labels bulan, target per bulan, realisasi record `Selesai`, jumlah plan selesai.
-- [x] **T4.2** Query komposisi evaluasi record selesai:
-  `BAIK`, `PERHATIAN`, `KRITIS`, `BELUM_DIEVALUASI`.
-- [x] **T4.3** Query jumlah maintenance selesai per jenis perangkat.
+- [x] **T4.2** ~~Query komposisi evaluasi record selesai~~ **DIBATALKAN** — card dihapus
+  pada revisi putaran 3.
+- [x] **T4.3** ~~Query jumlah maintenance selesai per jenis perangkat~~ **DIBATALKAN** — card
+  dihapus pada revisi putaran 3.
 - [x] **T4.4** UI dashboard:
-  - grafik batang **Target vs Realisasi** 6 bulan + garis realisasi;
-  - doughnut **Komposisi Status Evaluasi**;
-  - bar horizontal **Maintenance per Jenis Perangkat**;
-  - angka ringkas target/realisasi bulan berjalan.
+  - grafik batang **Target vs Realisasi** 6 bulan (satu-satunya grafik tersisa);
+  - ~~doughnut Komposisi Status Evaluasi~~ (dihapus);
+  - ~~bar horizontal Maintenance per Jenis Perangkat~~ (dihapus);
+  - card **Kesehatan Aset** (status evaluasi aset + jumlah aset per jenis).
 - [x] **T4.5** Guard `report.view`; tampilkan empty state bila belum ada data.
-- [x] **T4.6** Test perhitungan data dashboard (target, realisasi, komposisi).
+- [x] **T4.6** Test perhitungan data dashboard (target, realisasi).
+- [x] **T4.7** Pemilih bulan bersama untuk kedua card ringkasan
+  (`?month=YYYY-MM`, default bulan berjalan, nilai tidak valid → bulan berjalan).
+  **Judul teks card dihapus** dan diganti angka target/realisasi bulan itu; `x-card`
+  mendapat slot baru `titleHtml` untuk judul berisi angka.
+- [x] **T4.8** Scope `MaintenancePlan::inPeriod()` dipakai bersama `/plans` + dashboard.
+- [x] **T4.9** Tooltip grafik per balok: Target → plan yang sudah dibuat, Realisasi → record selesai.
+- [x] **T4.10** Filter `?month` opsional di `/maintenance` untuk tautan "Lihat semua".
 
 **File utama:**
 `app/Http/Controllers/DashboardController.php`,
 `resources/views/dashboard.blade.php`,
-komponen `x-chart`.
+komponen `x-chart`, `x-card`.
 
 ---
 

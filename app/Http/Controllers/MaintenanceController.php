@@ -47,12 +47,24 @@ class MaintenanceController extends Controller
     {
         $search = $request->string('search')->toString();
 
+        // Filter bulan opsional (format YYYY-MM). Kosong = semua bulan, jadi
+        // perilaku lama halaman ini tidak berubah. Dashboard mengirim bulan
+        // yang sedang dipilih lewat tautan "Lihat semua".
+        $month = (string) $request->input('month', '');
+        if ($month !== '' && ! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
+            $month = '';
+        }
+
         $records = MaintenanceRecord::with(['asset.deviceType', 'technician'])
             ->when($search, fn ($q) => $q->where(function ($query) use ($search) {
                 $query->where('maintenance_no', 'like', "%{$search}%")
                     ->orWhere('asset_code_snapshot', 'like', "%{$search}%")
                     ->orWhere('pic_name_snapshot', 'like', "%{$search}%");
             }))
+            ->when($month !== '', function ($q) use ($month) {
+                $start = \Carbon\Carbon::parse($month.'-01')->startOfMonth();
+                $q->whereBetween('maintenance_date', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()]);
+            })
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')))
             ->when($request->filled('health'), fn ($q) => $q->where('evaluated_status', $request->input('health')))
             ->when($request->filled('device_type_id'), fn ($q) => $q->whereHas('asset', fn ($query) => $query->where('device_type_id', $request->input('device_type_id'))))
@@ -64,6 +76,7 @@ class MaintenanceController extends Controller
         return view('maintenance.index', [
             'records' => $records,
             'search' => $search,
+            'month' => $month,
             'types' => \App\Models\DeviceType::where('is_active', true)->orderBy('sort_order')->get(),
             'statuses' => ['Draft', 'Selesai'],
             'healths' => ['BAIK', 'PERHATIAN', 'KRITIS', 'BELUM_DIEVALUASI'],

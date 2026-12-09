@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -108,5 +109,33 @@ class MaintenancePlan extends Model
     public function scopeActive($query)
     {
         return $query->whereIn('status', self::ACTIVE_STATUSES);
+    }
+
+    /**
+     * Batasi plan ke satu periode (bulan).
+     *
+     * Satu plan bisa "masuk" ke suatu bulan lewat tiga jalur berbeda, dan
+     * semuanya harus ikut terhitung supaya plan tidak hilang dari tampilan:
+     *
+     *   1. `planned_date` berada di dalam periode — sumber utama;
+     *   2. `planned_date` kosong (data lama) → pakai `created_at`;
+     *   3. tanggal realisasi record (`maintenance_date`) berada di periode —
+     *      supaya plan yang direncanakan bulan lain tetapi baru dikerjakan
+     *      bulan ini tetap muncul di bulan realisasinya.
+     *
+     * Dipakai bersama oleh /plans dan kartu ringkasan di dashboard agar kedua
+     * tempat itu tidak pernah berbeda hitungan.
+     */
+    public function scopeInPeriod($query, CarbonInterface $start, CarbonInterface $end)
+    {
+        $range = [$start->toDateString(), $end->toDateString()];
+
+        return $query->where(function ($q) use ($start, $end, $range) {
+            $q->whereBetween('planned_date', $range)
+                ->orWhere(fn ($sub) => $sub->whereNull('planned_date')
+                    ->whereBetween('created_at', [$start->copy()->startOfDay(), $end->copy()->endOfDay()]))
+                ->orWhereHas('record', fn ($r) => $r->where('status', 'Selesai')->whereBetween('maintenance_date', $range))
+                ->orWhereHas('records', fn ($r) => $r->where('status', 'Selesai')->whereBetween('maintenance_date', $range));
+        });
     }
 }

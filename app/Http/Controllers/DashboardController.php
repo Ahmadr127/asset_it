@@ -10,6 +10,8 @@ use App\Models\MaintenanceRecord;
 use App\Models\MaintenancePlan;
 use App\Models\MaintenanceTarget;
 use App\Services\Integration\InventoryService;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -18,10 +20,22 @@ class DashboardController extends Controller
 {
     public function __construct(private readonly InventoryService $inventory) {}
 
-    public function index()
+    public function index(Request $request)
     {
         $user = Auth::user();
         $dueDays = (int) AppSetting::get('due_soon_days', 14);
+
+        // Bulan acuan untuk kartu "Rencana Terdekat" dan "Maintenance Terbaru".
+        // Default bulan ini; nilai tidak valid dikembalikan ke bulan ini.
+        // Catatan: jangan pakai nama `$month` di sini — loop grafik di bawah
+        // memakai variabel itu untuk objek Carbon, sehingga nilai string ini
+        // akan tertimpa dan filter bulan diam-diam kembali ke bulan berjalan.
+        $selectedMonth = (string) $request->input('month', now()->format('Y-m'));
+        if (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $selectedMonth)) {
+            $selectedMonth = now()->format('Y-m');
+        }
+        $monthStart = Carbon::parse($selectedMonth.'-01')->startOfMonth();
+        $monthEnd = $monthStart->copy()->endOfMonth();
 
         // Total aset master (API) di-cache singkat agar dashboard tidak memanggil API terus-menerus.
         $totalAssets = Cache::remember('dashboard.total_assets', now()->addMinutes(5), function () {
@@ -92,21 +106,6 @@ class DashboardController extends Controller
                 ->all();
         }
 
-        // Komposisi status evaluasi record selesai (semua waktu).
-        $evalComposition = MaintenanceRecord::where('status', 'Selesai')
-            ->select('evaluated_status', DB::raw('count(*) as total'))
-            ->groupBy('evaluated_status')
-            ->pluck('total', 'evaluated_status');
-
-        // Maintenance selesai per jenis perangkat.
-        $byDeviceType = MaintenanceRecord::where('status', 'Selesai')
-            ->join('assets', 'assets.id', '=', 'maintenance_records.asset_id')
-            ->leftJoin('device_types', 'device_types.id', '=', 'assets.device_type_id')
-            ->select(DB::raw("COALESCE(device_types.name, 'Tanpa Jenis') as name"), DB::raw('count(*) as total'))
-            ->groupBy('name')
-            ->orderByDesc('total')
-            ->get();
-
         // Balok hijau = REALISASI (record maintenance berstatus Selesai),
         // bukan jumlah plan. Plan yang belum dikerjakan tidak dihitung.
         $chartData = $chartActuals;
@@ -147,16 +146,35 @@ class DashboardController extends Controller
             $monthAssets[] = $list;
         }
 
-        $recentRecords = MaintenanceRecord::with(['asset.deviceType', 'technician'])
-            ->latest('maintenance_date')->latest('id')->limit(5)->get();
+        // Angka ringkas untuk kepala kedua card: target bulan terpilih dan
+        // realisasinya. Realisasi memakai definisi resmi (record `Selesai`),
+        // sama dengan `MaintenanceTarget::actualForPeriod()`.
+        $monthTarget = MaintenanceTarget::forPeriod($selectedMonth);
+        $monthTargetValue = $monthTarget?->target ?? 0;
+        $monthActualValue = MaintenanceTarget::actualForPeriod($selectedMonth);
+        $monthProgress = $monthTargetValue > 0
+            ? round(min(100, ($monthActualValue / $monthTargetValue) * 100), 1)
+            : 0.0;
 
-        $upcoming = MaintenancePlan::with(['asset.deviceType'])
-            ->whereIn('status', ['Terjadwal', 'Dalam Proses'])
-            ->whereDate('planned_date', '>=', today())
-            ->orderBy('planned_date')->limit(6)->get();
+        // "Rencana Terdekat" = semua plan pada bulan terpilih (termasuk yang
+        // sudah Selesai), memakai scope periode yang sama dengan /plans supaya
+        // angka dan isinya konsisten. Diurutkan berdasarkan tanggal acuan:
+        // tanggal realisasi bila sudah ada, jika belum tanggal rencana.
+        $upcoming = MaintenancePlan::with(['asset.deviceType', 'record', 'records'])
+            ->inPeriod($monthStart, $monthEnd)
+            ->get()
+            ->sortBy(fn (MaintenancePlan $plan) => $plan->referenceDate()?->timestamp ?? PHP_INT_MAX)
+            ->values();
+
+        // "Maintenance Terbaru" = record pada bulan terpilih, terbaru dulu.
+        $recentRecordsQuery = MaintenanceRecord::with(['asset.deviceType', 'technician'])
+            ->whereBetween('maintenance_date', [$monthStart->toDateString(), $monthEnd->toDateString()]);
+
+        $recentTotal = (clone $recentRecordsQuery)->count();
+        $recentRecords = $recentRecordsQuery->latest('maintenance_date')->latest('id')->limit(5)->get();
 
         return view('dashboard', compact(
-            'user', 'stats', 'health', 'byType', 'chartLabels', 'chartData', 'chartTargets', 'chartActuals', 'chartPlans', 'chartActualDetails', 'evalComposition', 'byDeviceType', 'monthAssets', 'recentRecords', 'upcoming'
+            'user', 'stats', 'health', 'byType', 'chartLabels', 'chartData', 'chartTargets', 'chartActuals', 'chartPlans', 'chartActualDetails', 'monthAssets', 'recentRecords', 'recentTotal', 'upcoming', 'selectedMonth', 'monthStart', 'monthTargetValue', 'monthActualValue', 'monthProgress'
         ));
     }
 }

@@ -27,24 +27,10 @@ class MaintenancePlanController extends Controller
         $end = $start->copy()->endOfMonth();
 
         // Semua plan pada periode terpilih, tanpa filter status.
-        // Periode ditentukan dari salah satu sumber, berurutan:
-        //   1. `planned_date` (plan hasil Assign selalu bertanggal hari ini);
-        //   2. `created_at` bila `planned_date` kosong (data lama);
-        //   3. tanggal realisasi record — supaya plan yang direncanakan di bulan
-        //      lain tetapi baru selesai bulan ini tetap muncul di kalender bulan
-        //      realisasinya, bukan menghilang dari kedua bulan.
+        // Aturan periode ada di scope `inPeriod()` pada model supaya dashboard
+        // memakai hitungan yang persis sama.
         $base = MaintenancePlan::with(['asset.deviceType', 'updater', 'record.technician', 'records.technician'])
-            ->where(function ($q) use ($start, $end) {
-                $range = [$start->toDateString(), $end->toDateString()];
-
-                $q->whereBetween('planned_date', $range)
-                    ->orWhere(function ($q2) use ($start, $end) {
-                        $q2->whereNull('planned_date')
-                            ->whereBetween('created_at', [$start->copy()->startOfDay(), $end->copy()->endOfDay()]);
-                    })
-                    ->orWhereHas('record', fn ($r) => $r->where('status', 'Selesai')->whereBetween('maintenance_date', $range))
-                    ->orWhereHas('records', fn ($r) => $r->where('status', 'Selesai')->whereBetween('maintenance_date', $range));
-            });
+            ->inPeriod($start, $end);
 
         $shared = [
             'view' => $view,

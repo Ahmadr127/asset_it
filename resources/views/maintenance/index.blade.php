@@ -15,11 +15,15 @@
             @endif
         </x-slot>
 
-        <form method="GET" class="px-4 py-3 border-b border-gray-100 grid grid-cols-1 md:grid-cols-5 gap-2 items-end">
+        <form method="GET" class="px-4 py-3 border-b border-gray-100 grid grid-cols-1 md:grid-cols-6 gap-2 items-end">
             <div class="md:col-span-2">
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Pencarian</label>
                 <input type="text" name="search" value="{{ $search }}" placeholder="Nomor, kode aset, pengguna..."
                        class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 mb-1">Bulan</label>
+                <input type="month" name="month" value="{{ $month }}" class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md">
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Jenis</label>
