@@ -3,7 +3,7 @@
 @section('title', $asset->exists ? 'Edit Aset' : 'Tambah Aset')
 
 @php
-    $masterType = $masterAssetType ?? ['id' => null, 'name' => 'F/A PERALATAN KOMPUTER'];
+    $masterType = $masterAssetType ?? ['id' => null, 'name' => null];
     $apiTypes = $options['assetTypes'] ?? collect();
     $apiLocations = $options['locations'] ?? collect();
     $apiStatuses = $options['statuses'] ?? collect();
@@ -65,7 +65,7 @@
                     @if($selectedTypeId)
                         <input type="hidden" name="asset_type_id" value="{{ $selectedTypeId }}">
                         <div class="w-full text-sm px-3 py-2 border border-gray-200 bg-gray-50 rounded-md font-semibold text-sp-navy">
-                            {{ $selectedTypeName ?: 'F/A PERALATAN KOMPUTER' }}
+                            {{ $selectedTypeName ?: '—' }}
                         </div>
                         <p class="mt-1 text-[11px] text-gray-500">Terkunci: aplikasi ini hanya mengelola aset tipe tersebut di master assets_rs.</p>
                     @else

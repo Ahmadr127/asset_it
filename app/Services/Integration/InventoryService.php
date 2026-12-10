@@ -39,7 +39,7 @@ class InventoryService
      */
     public function assetTypeKey(): string
     {
-        return (string) config('services.assets_api.asset_type', 'komputer');
+        return (string) config('services.assets_api.asset_type');
     }
 
     /**
@@ -47,7 +47,7 @@ class InventoryService
      */
     public function assetTypeName(): string
     {
-        return (string) config('services.assets_api.asset_type_name', 'F/A PERALATAN KOMPUTER');
+        return (string) config('services.assets_api.asset_type_name');
     }
 
     /**
@@ -767,7 +767,7 @@ class InventoryService
             'serial_number' => $this->nullIfBlank($data['serial_number'] ?? $asset?->serial_number),
             'brand' => $this->nullIfBlank($data['brand'] ?? $asset?->brand),
             'vendor' => $this->nullIfBlank($data['vendor'] ?? $asset?->vendor),
-            // Aplikasi ini hanya menulis aset bertipe F/A PERALATAN KOMPUTER.
+            // Aplikasi ini hanya menulis aset dari tipe yang dikonfigurasi di .env.
             'asset_type_id' => $masterTypeId ?? $this->nullableInt($data['asset_type_id'] ?? $snapshot['asset_type_id'] ?? null),
             'location_id' => $this->nullableInt($data['api_location_id'] ?? $snapshot['location_id'] ?? null),
             'status_id' => $this->nullableInt($data['status_id'] ?? $snapshot['status_id'] ?? null),

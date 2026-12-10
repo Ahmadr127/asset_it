@@ -55,7 +55,7 @@ class AssetsApiClient
     }
 
     /**
-     * Daftar aset khusus satu tipe (mis. `komputer`).
+     * Daftar aset khusus satu tipe (lihat ASSETS_API_ASSET_TYPE di .env).
      */
     public function listAssetsByType(int|string $type, array $params = []): array
     {

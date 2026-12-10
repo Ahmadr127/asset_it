@@ -60,9 +60,9 @@ return [
         // Sinkronisasi otomatis user ke assets_rs setelah CRUD (aksi manual tetap tersedia).
         'sync_users' => (bool) env('ASSETS_API_SYNC_USERS', false),
         // Aplikasi ini hanya mengelola satu tipe aset master. Dipakai endpoint
-        // GET /api/assets/tipe/{tipe} di assets_rs.
-        'asset_type' => (string) env('ASSETS_API_ASSET_TYPE', 'komputer'),
-        'asset_type_name' => (string) env('ASSETS_API_ASSET_TYPE_NAME', 'F/A PERALATAN KOMPUTER'),
+        // GET /api/assets/tipe/{tipe} di assets_rs. Nilai wajib diisi di .env.
+        'asset_type' => (string) env('ASSETS_API_ASSET_TYPE', ''),
+        'asset_type_name' => (string) env('ASSETS_API_ASSET_TYPE_NAME', ''),
     ],
 
 ];
