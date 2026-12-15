@@ -430,7 +430,7 @@ class MaintenanceService
 
     private function approvalStatus(string $status): string
     {
-        $mode = AppSetting::get('approval_mode', 'KRITIS');
+        $mode = AppSetting::get('approval_mode', 'TIDAK');
 
         return match ($mode) {
             'SEMUA' => 'Menunggu Persetujuan',

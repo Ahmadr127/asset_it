@@ -21,7 +21,7 @@
                     <div class="border border-gray-100 rounded-lg p-3">
                         @if($key === 'approval_mode')
                             <label class="block text-sm font-semibold text-sp-navy mb-1">{{ $label }}</label>
-                            <x-searchable-select name="settings[{{ $key }}]" :options="collect(['SEMUA' => 'SEMUA — semua maintenance selesai butuh approval', 'KRITIS' => 'KRITIS — hanya kondisi kritis', 'TIDAK' => 'TIDAK — tanpa approval'])->map(fn($l,$o) => ['value' => $o, 'label' => $l])" :selected="$value" placeholder="— Pilih —" />
+                            <x-searchable-select name="settings[{{ $key }}]" :options="collect(['SEMUA' => 'SEMUA — semua maintenance selesai butuh approval', 'KRITIS' => 'KRITIS — hanya kondisi kritis', 'TIDAK' => 'TIDAK — tanpa approval'])->map(fn($l,$o) => ['value' => $o, 'label' => $l])" :selected="$value ?? 'TIDAK'" placeholder="— Pilih —" />
                         @elseif($key === 'auto_follow_up')
                             <label class="block text-sm font-semibold text-sp-navy mb-1">{{ $label }}</label>
                             <x-searchable-select name="settings[{{ $key }}]" :options="[['value' => '1', 'label' => 'Aktif'], ['value' => '0', 'label' => 'Nonaktif']]" :selected="(string) $value" placeholder="— Pilih —" />
