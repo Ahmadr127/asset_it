@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\Integration\DbUserService;
 use App\Services\Integration\DirectoryAuthenticator;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -60,6 +61,22 @@ class DirectoryUserController extends Controller
             return back()->withInput()->with('error', $e->getMessage());
         }
 
+        // Bila admin langsung memilih role, buat profil akses lokal agar user
+        // dapat login tanpa menunggu provisioning otomatis.
+        if (! empty($data['role_id'])) {
+            try {
+                $dbUser = $this->dbUsers->find($id);
+                if ($dbUser) {
+                    $this->authenticator->provision($dbUser, (int) $data['role_id']);
+                }
+            } catch (Throwable $e) {
+                session()->flash(
+                    'warning',
+                    'Data db_user tersimpan, tetapi profil akses lokal gagal dibuat: '.$e->getMessage()
+                );
+            }
+        }
+
         return redirect()->route('directory-users.show', $id)
             ->with('success', 'Pengguna berhasil ditambahkan ke db_user.');
     }
@@ -111,21 +128,27 @@ class DirectoryUserController extends Controller
         }
 
         // Sinkronkan role pada profil lokal (akses aplikasi) bila role dikirim.
-        if ($request->filled('role_id')) {
-            $local = \App\Models\User::where('db_user_id', $directory_user)->first();
+        if (! empty($data['role_id'])) {
+            $local = \App\Models\User::withTrashed()->where('db_user_id', $directory_user)->first();
             if (! $local) {
                 // Provision profil lokal bila belum ada, agar role bisa disimpan.
                 try {
                     $dbUser = $this->dbUsers->find($directory_user);
                     if ($dbUser) {
-                        $local = $this->authenticator->resolveProfile($dbUser);
+                        $local = $this->authenticator->provision($dbUser, (int) $data['role_id']);
                     }
-                } catch (Throwable) {
-                    $local = null;
+                } catch (Throwable $e) {
+                    session()->flash(
+                        'warning',
+                        'Data db_user tersimpan, tetapi profil akses lokal gagal disinkronkan: '.$e->getMessage()
+                    );
                 }
             }
             if ($local) {
-                $local->update(['role_id' => $request->input('role_id')]);
+                if (method_exists($local, 'trashed') && $local->trashed()) {
+                    $local->restore();
+                }
+                $local->update(['role_id' => $data['role_id']]);
             }
         }
 
@@ -137,12 +160,24 @@ class DirectoryUserController extends Controller
     {
         $this->guardDbUser();
 
+        if ((int) auth()->user()?->db_user_id === $directory_user) {
+            return back()->with('error', 'Tidak dapat menghapus akun sendiri.');
+        }
+
         try {
             $this->dbUsers->delete($directory_user);
         } catch (ValidationException $e) {
-            throw $e;
+            return back()->with('error', $e->validator->errors()->first());
         } catch (Throwable $e) {
             return back()->with('error', $e->getMessage());
+        }
+
+        // Cabut akses lokal agar profil yatim tidak bisa dipakai sebagai
+        // fallback login saat db_user tidak tersedia.
+        try {
+            \App\Models\User::where('db_user_id', $directory_user)->first()?->delete();
+        } catch (Throwable) {
+            // Penghapusan db_user sudah berhasil; kegagalan lokal tidak fatal.
         }
 
         return redirect()->route('directory-users.index')
@@ -196,6 +231,7 @@ class DirectoryUserController extends Controller
             'username' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email', 'max:150'],
             'unit_id' => ['nullable', 'integer'],
+            'role_id' => ['nullable', 'integer', Rule::exists('roles', 'id')],
             'password' => [$isUpdate ? 'nullable' : 'required', 'string', 'min:6', 'confirmed'],
         ]);
     }

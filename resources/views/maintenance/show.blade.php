@@ -136,7 +136,16 @@
                 <tr>
                     <td class="px-4 py-2.5">{{ $result->checklist_name }}</td>
                     <td class="px-4 py-2.5">
-                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold {{ $result->status === 'Baik' ? 'bg-emerald-100 text-emerald-700' : ($result->status === 'Rusak' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700') }}">{{ $result->status }}</span>
+                        @php
+                            // Warna mengikuti status checklist saat ini (samakan dengan form).
+                            $checklistStatusColor = match ($result->status) {
+                                'Sudah dilakukan', 'Baik' => 'bg-green-100 text-green-700',
+                                'Tidak diperlukan' => 'bg-gray-100 text-gray-700',
+                                'Belum dilakukan', 'Rusak' => 'bg-red-100 text-red-700',
+                                default => 'bg-amber-100 text-amber-700',
+                            };
+                        @endphp
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap {{ $checklistStatusColor }}">{{ $result->status }}</span>
                     </td>
                     <td class="px-4 py-2.5 text-xs">{{ $result->notes ?: '—' }}</td>
                 </tr>

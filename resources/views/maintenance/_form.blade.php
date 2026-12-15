@@ -70,29 +70,70 @@
         @if($checklists->isEmpty())
             <p class="text-xs text-gray-400 mb-4">Belum ada checklist untuk jenis ini.</p>
         @else
-            <div class="overflow-x-auto border border-gray-200 rounded-lg mb-4">
-                <table class="w-full text-sm min-w-max">
+            @php
+                // Warna radio pill per status.
+                $statusColors = [
+                    'Sudah dilakukan' => 'green',
+                    'Tidak diperlukan' => 'gray',
+                    'Belum dilakukan' => 'red',
+                ];
+            @endphp
+            <div class="overflow-x-auto border border-gray-200 rounded-lg mb-4" data-checklist-table>
+                {{-- Kolom Item menyerap sisa ruang; kolom status + Catatan rapat di pojok kanan. --}}
+                <table class="w-full text-sm">
                     <thead class="bg-gray-50">
                         <tr>
-                            <th class="px-3 py-2 text-left font-semibold text-gray-600">Item</th>
-                            <th class="px-3 py-2 text-left font-semibold text-gray-600">Status</th>
-                            <th class="px-3 py-2 text-left font-semibold text-gray-600 w-64">Catatan</th>
+                            <th class="px-1.5 py-1 text-center font-semibold text-gray-600 whitespace-nowrap" style="min-width: 2.5rem">No</th>
+                            <th class="w-full px-1.5 py-1 text-left font-semibold text-gray-600 whitespace-nowrap">Item</th>
+                            @foreach($checklistStatuses as $status)
+                                <th class="px-1.5 py-1 text-center font-semibold text-gray-600">
+                                    <label class="inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer" title="Cek semua sebagai {{ $status }}">
+                                        <span>{{ $status }}</span>
+                                        <input type="radio"
+                                               name="checklist_check_all"
+                                               value="{{ $status }}"
+                                               data-checklist-check-all="{{ $status }}"
+                                               aria-label="Cek semua sebagai {{ $status }}"
+                                               class="h-3.5 w-3.5 shrink-0 cursor-pointer accent-sp-primary">
+                                    </label>
+                                </th>
+                            @endforeach
+                            <th class="px-1.5 py-1 text-left font-semibold text-gray-600" style="min-width: 18rem">Catatan</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100">
                         @foreach($checklists as $item)
+                            @php
+                                $selectedStatus = old('checklist.'.$item->code.'.status', $checklistState[$item->code]['status'] ?? '');
+                                // Catatan hanya muncul & wajib untuk status ini.
+                                $notesRequired = in_array((string) $selectedStatus, ['Tidak diperlukan', 'Belum dilakukan'], true);
+                            @endphp
                             <tr>
-                                <td class="px-3 py-2">{{ $item->name }}</td>
-                                                                <td class="px-3 py-2">
-                                    <x-radio-pills
-                                        :name="'checklist['.$item->code.'][status]'"
-                                        :options="$checklistStatuses"
-                                        :selected="old('checklist.'.$item->code.'.status', $checklistState[$item->code]['status'] ?? '')"
-                                        :colors="['Sudah dilakukan' => 'green', 'Tidak diperlukan' => 'gray', 'Belum dilakukan' => 'red']"
-                                    />
-                                </td>
-                                <td class="px-3 py-2">
-                                    <input type="text" name="checklist[{{ $item->code }}][notes]" value="{{ old("checklist.{$item->code}.notes", $checklistState[$item->code]['notes'] ?? '') }}" class="w-full text-sm px-2 py-1.5 border border-gray-300 rounded-md">
+                                <td class="px-1.5 py-1 text-center text-gray-500">{{ $loop->iteration }}</td>
+                                <td class="px-1.5 py-1 whitespace-nowrap">{{ $item->name }}</td>
+                                @foreach($checklistStatuses as $status)
+                                    <td class="px-1.5 py-1">
+                                        <div class="flex justify-center">
+                                            {{-- Satu pill per kolom, style radio pill tetap seperti semula. --}}
+                                            <x-radio-pills
+                                                :name="'checklist['.$item->code.'][status]'"
+                                                :options="[$status => $status]"
+                                                :selected="(string) $selectedStatus === (string) $status ? $status : ''"
+                                                :colors="[$status => $statusColors[$status] ?? 'primary']"
+                                            />
+                                        </div>
+                                    </td>
+                                @endforeach
+                                <td class="px-1.5 py-1" style="min-width: 18rem">
+                                    <input type="text"
+                                           name="checklist[{{ $item->code }}][notes]"
+                                           data-checklist-notes
+                                           aria-label="Catatan {{ $item->name }}"
+                                           value="{{ old("checklist.{$item->code}.notes", $checklistState[$item->code]['notes'] ?? '') }}"
+                                           placeholder="Catatan (wajib diisi)"
+                                           @required($notesRequired)
+                                           @disabled(! $notesRequired)
+                                           class="w-full text-sm px-2 py-1 border border-gray-300 rounded-md @if(! $notesRequired) hidden @endif">
                                 </td>
                             </tr>
                         @endforeach
@@ -166,4 +207,64 @@
             </button>
         </div>
     </form>
+
+    @once
+    @push('scripts')
+    <script>
+        // Catatan hanya tampil & wajib untuk status ini; sisanya disembunyikan + disabled.
+        const checklistNotesStatuses = ['Tidak diperlukan', 'Belum dilakukan'];
+
+        function syncChecklistNotes(table) {
+            table.querySelectorAll('tbody tr').forEach((row) => {
+                const notes = row.querySelector('[data-checklist-notes]');
+                if (!notes) return;
+
+                const checked = row.querySelector('input[type="radio"]:checked');
+                const show = checked && checklistNotesStatuses.includes(checked.value);
+
+                notes.classList.toggle('hidden', !show);
+                notes.disabled = !show;
+                notes.required = show;
+
+                if (!show) {
+                    notes.value = '';
+                }
+            });
+        }
+
+        document.querySelectorAll('[data-checklist-table]').forEach(syncChecklistNotes);
+
+        document.addEventListener('change', function (event) {
+            const radio = event.target.closest && event.target.closest('tbody input[type="radio"]');
+            if (!radio) return;
+
+            const table = radio.closest('[data-checklist-table]');
+            if (table) syncChecklistNotes(table);
+        });
+
+        document.addEventListener('click', function (event) {
+            const checkAll = event.target.closest('[data-checklist-check-all]');
+            if (!checkAll) return;
+
+            // Radio header: hanya saat terpilih.
+            if (!checkAll.checked) return;
+
+            const table = checkAll.closest('[data-checklist-table]');
+            if (!table) return;
+
+            const status = checkAll.dataset.checklistCheckAll;
+            const inputs = table.querySelectorAll('tbody input[type="radio"]');
+
+            inputs.forEach((input) => {
+                if (input.value !== status) return;
+
+                input.checked = true;
+                // Beri tahu Alpine (bila ada) dan listener lain bahwa nilai berubah.
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+        });
+    </script>
+    @endpush
+    @endonce
 </x-card>

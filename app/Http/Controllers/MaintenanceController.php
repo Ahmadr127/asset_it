@@ -328,6 +328,11 @@ class MaintenanceController extends Controller
             'attachment_category' => ['nullable', 'string', 'max:40'],
             'values' => ['nullable', 'array'],
             'checklist' => ['nullable', 'array'],
+            'checklist.*.status' => ['nullable', 'string', 'in:'.implode(',', self::CHECKLIST_STATUSES)],
+            // Catatan wajib diisi bila status Tidak diperlukan / Belum dilakukan.
+            'checklist.*.notes' => ['nullable', 'string', 'required_if:checklist.*.status,Tidak diperlukan,Belum dilakukan'],
+        ], [
+            'checklist.*.notes.required_if' => 'Catatan checklist wajib diisi bila status "Tidak diperlukan" atau "Belum dilakukan".',
         ]);
 
         return $data;

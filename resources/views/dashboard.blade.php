@@ -79,7 +79,7 @@
                    class="px-3 py-1.5 text-sm border border-gray-300 rounded-md bg-white">
             <a href="{{ route('dashboard', ['month' => $nextMonth]) }}"
                class="px-2 py-1.5 text-sm font-semibold text-gray-600 border border-gray-300 rounded-md bg-white hover:bg-gray-50"
-               title="Bulan berikutnya">&raquo;</a>
+               title="Bulan berikutnya">&raquo;</a> 
             @if($selectedMonth !== now()->format('Y-m'))
                 <a href="{{ route('dashboard') }}" class="text-xs font-semibold text-sp-primary hover:underline whitespace-nowrap">Bulan ini</a>
             @endif
