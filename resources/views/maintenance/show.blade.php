@@ -41,7 +41,7 @@
         </x-slot>
 
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm mb-4">
-            <div><div class="text-[11px] uppercase font-semibold text-gray-400">Status</div><div class="font-semibold">{{ $maintenance->status }}</div></div>
+            <div><div class="text-[11px] uppercase font-semibold text-gray-400">Status</div><div><span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold {{ $maintenance->status === 'Selesai' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700' }}">{{ $maintenance->status }}</span></div></div>
             <div><div class="text-[11px] uppercase font-semibold text-gray-400">Teknisi</div><div>{{ $maintenance->technician?->name ?: '—' }}</div></div>
             <div><div class="text-[11px] uppercase font-semibold text-gray-400">Pengguna</div><div>{{ $maintenance->pic_name_snapshot ?: '—' }}</div></div>
             <div><div class="text-[11px] uppercase font-semibold text-gray-400">Lokasi</div><div>{{ $maintenance->location_snapshot ?: '—' }}</div></div>
