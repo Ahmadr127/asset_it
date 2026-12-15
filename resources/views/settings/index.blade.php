@@ -15,7 +15,7 @@
             <div class="space-y-4">
                 @foreach($defaults as $key => [$label, $description])
                     @php
-                        $value = old('settings.'.$key, $settings[$key]?->setting_value);
+                        $value = old('settings.'.$key, $settings->get($key)?->setting_value);
                     @endphp
 
                     <div class="border border-gray-100 rounded-lg p-3">
