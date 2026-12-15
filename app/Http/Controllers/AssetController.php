@@ -186,18 +186,21 @@ class AssetController extends Controller
 
         $asset->load([
             'deviceType', 'currentOrganizationUnit', 'currentLocation',
-            'storageDevices', 'assignments', 'movements',
+            'movements',
             'maintenanceRecords' => fn ($q) => $q->latest('maintenance_date')->limit(10),
             'plans' => fn ($q) => $q->whereIn('status', ['Terjadwal', 'Dalam Proses'])->orderBy('created_at'),
             'followUps' => fn ($q) => $q->latest(),
             'repairs' => fn ($q) => $q->latest('repair_date'),
         ]);
 
-        // Sinkronkan status kesehatan aset dengan maintenance terakhir (hindari inkonsistensi).
-        $latestMaintenance = $asset->maintenanceRecords->first();
-        if ($latestMaintenance && $latestMaintenance->evaluated_status && $asset->current_health_status !== $latestMaintenance->evaluated_status) {
+        // Sinkronkan status kesehatan dengan maintenance selesai terakhir.
+        // Record Draft (BELUM_DIEVALUASI) tidak boleh menimpa kesehatan aset.
+        $latestMaintenance = $asset->maintenanceRecords->first(
+            fn ($record) => $record->status === 'Selesai'
+                && in_array($record->evaluated_status, ['BAIK', 'PERHATIAN', 'KRITIS'], true)
+        );
+        if ($latestMaintenance && $asset->current_health_status !== $latestMaintenance->evaluated_status) {
             $asset->update(['current_health_status' => $latestMaintenance->evaluated_status]);
-            $asset->current_health_status = $latestMaintenance->evaluated_status;
         }
 
         $assetValues = $this->fields->loadAssetValues($asset);
@@ -207,8 +210,6 @@ class AssetController extends Controller
             'asset' => $asset,
             'assetValues' => $assetValues,
             'assetGroups' => $assetGroups,
-            'dbUsers' => $this->safeUsers(),
-            'assetTypeName' => $this->inventory->assetTypeName(),
         ]);
     }
 

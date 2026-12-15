@@ -3,7 +3,7 @@
 @section('title', 'Detail Aset')
 
 @section('content')
-<div class="space-y-4" x-data="{ tab: 'ringkasan' }">
+<div class="space-y-4" x-data="{ tab: 'perpindahan' }">
     <x-card>
         <x-slot name="title">{{ $asset->asset_name ?: $asset->asset_code }}</x-slot>
         <x-slot name="subtitle">
@@ -71,7 +71,7 @@
                 <div><div class="text-[11px] uppercase font-semibold text-gray-400">Asset Number</div><div class="font-mono">{{ $asset->asset_number ?: '—' }}</div></div>
                 <div><div class="text-[11px] uppercase font-semibold text-gray-400">Nomor PO</div><div class="font-mono">{{ $asset->po ?: '—' }}</div></div>
                 <div><div class="text-[11px] uppercase font-semibold text-gray-400">Nama Aset</div><div class="font-semibold">{{ $asset->asset_name ?: '—' }}</div></div>
-                <div><div class="text-[11px] uppercase font-semibold text-gray-400">Tipe (master API)</div><div>{{ $asset->asset_type ?: $assetTypeName }}</div></div>
+                <div><div class="text-[11px] uppercase font-semibold text-gray-400">Tipe (master API)</div><div>{{ $asset->asset_type ?: ($snapshot['tipe'] ?? '—') }}</div></div>
                 <div><div class="text-[11px] uppercase font-semibold text-gray-400">Jenis Perangkat PM</div><div class="font-semibold">{{ $asset->deviceType?->name ?: 'Belum diisi' }}</div></div>
                 <div><div class="text-[11px] uppercase font-semibold text-gray-400">Hostname</div><div class="font-semibold">{{ $asset->hostname ?: '—' }}</div></div>
                 <div><div class="text-[11px] uppercase font-semibold text-gray-400">Serial Number</div><div class="font-mono">{{ $asset->serial_number ?: '—' }}</div></div>
@@ -80,7 +80,7 @@
                     <div class="text-[11px] uppercase font-semibold text-gray-400">PIC / Pengguna</div>
                     <div>{{ $asset->pic_name ?: ($asset->api_payload['pic'] ?? '—') }}</div>
                     @if($asset->pic_nip)<div class="text-[11px] text-gray-400 font-mono">NIP {{ $asset->pic_nip }}</div>@endif
-                    @if($asset->external_id && ! $asset->pic_user_id && ($asset->api_payload['pic'] ?? null) && $asset->api_payload['pic'] !== '-')
+                    @if($asset->external_id && ! $asset->pic_user_id && ($asset->api_payload['pic'] ?? null) && $asset->api_payload['pic'] !== '-' && config('services.assets_api.web_url'))
                         <a href="{{ rtrim(config('services.assets_api.web_url'), '/').'/pic-aliases' }}" target="_blank" rel="noopener"
                            class="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-sp-primary hover:underline">
                             <i class="bi bi-diagram-3"></i> Petakan PIC di assets_rs
@@ -89,7 +89,7 @@
                 </div>
                 <div><div class="text-[11px] uppercase font-semibold text-gray-400">Unit Kerja</div><div>{{ $asset->unit_name ?: ($asset->currentOrganizationUnit?->name ?: '—') }}</div></div>
                 <div><div class="text-[11px] uppercase font-semibold text-gray-400">Lokasi</div><div>{{ $asset->location_label ?: ($asset->currentLocation?->label() ?: '—') }}</div></div>
-                <div><div class="text-[11px] uppercase font-semibold text-gray-400">Status Aset</div><div>{{ $asset->api_payload['status'] ?? $asset->asset_status ?: '—' }}</div></div>
+                <div><div class="text-[11px] uppercase font-semibold text-gray-400">Status Aset</div><div>{{ $asset->asset_status ?: '—' }}</div></div>
                 <div><div class="text-[11px] uppercase font-semibold text-gray-400">Kondisi (API)</div><div>{{ $asset->condition_label ?: '—' }}</div></div>
                 <div><div class="text-[11px] uppercase font-semibold text-gray-400">Nilai Awal</div><div>{{ $asset->nilai_awal !== null ? 'Rp '.number_format((float) $asset->nilai_awal, 0, ',', '.') : '—' }}</div></div>
                 <div><div class="text-[11px] uppercase font-semibold text-gray-400">Efektif Mulai</div><div>{{ $asset->efektif_mulai?->format('d/m/Y') ?: '—' }}</div></div>
@@ -120,72 +120,14 @@
     </x-card>
 
     <div class="flex flex-wrap gap-1 border-b border-gray-200">
-        @foreach(['ringkasan' => 'Penugasan', 'storage' => 'Storage', 'maintenance' => 'Maintenance', 'plan' => 'Plan', 'tindak' => 'Tindak Lanjut'] as $key => $label)
+        @foreach(['perpindahan' => 'Perpindahan', 'maintenance' => 'Maintenance', 'plan' => 'Plan', 'tindak' => 'Tindak Lanjut'] as $key => $label)
             <button @click="tab = '{{ $key }}'" :class="tab === '{{ $key }}' ? 'border-sp-primary text-sp-primary' : 'border-transparent text-gray-500 hover:text-sp-navy'" class="px-4 py-2 text-sm font-semibold border-b-2 -mb-px">
                 {{ $label }}
             </button>
         @endforeach
     </div>
 
-    <div x-show="tab === 'ringkasan'" class="space-y-4">
-        <x-card padding="false">
-            <x-slot name="title">Riwayat Penugasan</x-slot>
-            <x-table :columns="['Peran', 'Pengguna', 'Unit', 'Lokasi', 'Mulai', 'Selesai', 'Status', 'Aksi']" empty="Belum ada penugasan.">
-                @foreach($asset->assignments->sortByDesc('start_date') as $assignment)
-                    <tr class="hover:bg-gray-50">
-                        <td class="px-4 py-2.5 text-xs">{{ $assignment->assignment_role }}</td>
-                        <td class="px-4 py-2.5">{{ $assignment->pic_name_snapshot }}</td>
-                        <td class="px-4 py-2.5">{{ $assignment->organization_unit_snapshot ?: '—' }}</td>
-                        <td class="px-4 py-2.5">{{ $assignment->location_snapshot ?: '—' }}</td>
-                        <td class="px-4 py-2.5 text-xs">{{ $assignment->start_date?->format('d/m/Y') }}</td>
-                        <td class="px-4 py-2.5 text-xs">{{ $assignment->end_date?->format('d/m/Y') ?: '—' }}</td>
-                        <td class="px-4 py-2.5">
-                            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold {{ $assignment->is_current ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600' }}">{{ $assignment->status }}</span>
-                        </td>
-                        <td class="px-4 py-2.5">
-                            @if($assignment->is_current && auth()->user()->hasPermission('asset.update'))
-                                <form action="{{ route('assets.assignments.release', [$asset, $assignment]) }}" method="POST" onsubmit="return confirm('Lepas penugasan ini?')">
-                                    @csrf
-                                    <input type="hidden" name="end_date" value="{{ now()->toDateString() }}">
-                                    <button class="text-red-600 hover:underline text-xs font-semibold">Lepas</button>
-                                </form>
-                            @endif
-                        </td>
-                    </tr>
-                @endforeach
-            </x-table>
-        </x-card>
-
-        @if(auth()->user()->hasPermission('asset.update'))
-            <x-card>
-                <x-slot name="title">Tambah Penugasan</x-slot>
-                <form action="{{ route('assets.assignments.store', $asset) }}" method="POST" class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-                    @csrf
-                    <div class="md:col-span-1">
-                        <label class="block text-xs font-semibold text-gray-600 mb-1">Pengguna</label>
-                        <select name="pic_user_id" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md" required>
-                            <option value="">— Pilih —</option>
-                            @foreach($dbUsers as $dbUser)
-                                <option value="{{ $dbUser->id }}">{{ $dbUser->nama_lengkap }} — {{ $dbUser->nip ?: $dbUser->username }}@if($dbUser->nama_unit) ({{ $dbUser->nama_unit }})@endif</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-600 mb-1">Peran</label>
-                        <select name="assignment_role" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md">
-                            <option value="PENGGUNA_UTAMA">Pengguna Utama</option>
-                            <option value="PIC_UNIT">PIC Unit</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-600 mb-1">Tanggal Mulai</label>
-                        <input type="date" name="start_date" value="{{ now()->toDateString() }}" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md" required>
-                    </div>
-                    <button class="px-4 py-2 text-sm font-semibold text-white rounded-md bg-sp-primary hover:bg-sp-primary-dark">Simpan</button>
-                </form>
-            </x-card>
-        @endif
-
+    <div x-show="tab === 'perpindahan'" class="space-y-4">
         <x-card padding="false">
             <x-slot name="title">Riwayat Perpindahan</x-slot>
             <x-table :columns="['Waktu', 'Tipe', 'Dari', 'Ke', 'Alasan']" empty="Belum ada perpindahan.">
@@ -200,49 +142,6 @@
                 @endforeach
             </x-table>
         </x-card>
-    </div>
-
-    <div x-show="tab === 'storage'" class="space-y-4">
-        <x-card padding="false">
-            <x-slot name="title">Media Penyimpanan</x-slot>
-            <x-table :columns="['Tipe', 'Antarmuka', 'Merek / Model', 'Serial', 'Kapasitas', 'Terpasang', 'Status', 'Aksi']" empty="Belum ada data storage.">
-                @foreach($asset->storageDevices as $storage)
-                    <tr>
-                        <td class="px-4 py-2.5">{{ $storage->storage_type }}</td>
-                        <td class="px-4 py-2.5">{{ $storage->interface ?: '—' }}</td>
-                        <td class="px-4 py-2.5">{{ trim(($storage->brand ?? '').' '.($storage->model ?? '')) ?: '—' }}</td>
-                        <td class="px-4 py-2.5 font-mono text-xs">{{ $storage->serial_number ?: '—' }}</td>
-                        <td class="px-4 py-2.5">{{ $storage->capacity_gb ? $storage->capacity_gb.' GB' : '—' }}</td>
-                        <td class="px-4 py-2.5 text-xs">{{ $storage->installed_at?->format('d/m/Y') ?: '—' }}</td>
-                        <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold {{ $storage->is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600' }}">{{ $storage->is_active ? 'Aktif' : 'Dilepas' }}</span></td>
-                        <td class="px-4 py-2.5">
-                            @if($storage->is_active && auth()->user()->hasPermission('asset.update'))
-                                <form action="{{ route('assets.storage.destroy', [$asset, $storage]) }}" method="POST" onsubmit="return confirm('Tandai storage ini sudah dilepas?')">@csrf @method('DELETE')
-                                    <button class="text-red-600 text-xs font-semibold hover:underline">Lepas</button>
-                                </form>
-                            @endif
-                        </td>
-                    </tr>
-                @endforeach
-            </x-table>
-        </x-card>
-
-        @if(auth()->user()->hasPermission('asset.update'))
-            <x-card>
-                <x-slot name="title">Tambah Storage</x-slot>
-                <form action="{{ route('assets.storage.store', $asset) }}" method="POST" class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-                    @csrf
-                    <div><label class="block text-xs font-semibold text-gray-600 mb-1">Tipe</label><select name="storage_type" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md"><option>SSD</option><option>HDD</option><option>NVMe</option></select></div>
-                    <div><label class="block text-xs font-semibold text-gray-600 mb-1">Antarmuka</label><input name="interface" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md" placeholder="SATA / NVMe"></div>
-                    <div><label class="block text-xs font-semibold text-gray-600 mb-1">Merek</label><input name="brand" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md"></div>
-                    <div><label class="block text-xs font-semibold text-gray-600 mb-1">Model</label><input name="model" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md"></div>
-                    <div><label class="block text-xs font-semibold text-gray-600 mb-1">Serial</label><input name="serial_number" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md"></div>
-                    <div><label class="block text-xs font-semibold text-gray-600 mb-1">Kapasitas (GB)</label><input type="number" name="capacity_gb" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md"></div>
-                    <div><label class="block text-xs font-semibold text-gray-600 mb-1">Tanggal Pasang</label><input type="date" name="installed_at" class="w-full text-sm px-3 py-2 border border-gray-300 rounded-md"></div>
-                    <button class="px-4 py-2 text-sm font-semibold text-white rounded-md bg-sp-primary hover:bg-sp-primary-dark">Tambah</button>
-                </form>
-            </x-card>
-        @endif
     </div>
 
     <div x-show="tab === 'maintenance'">

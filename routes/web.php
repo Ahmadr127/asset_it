@@ -1,9 +1,7 @@
 <?php
 
 use App\Http\Controllers\ActivityLogController;
-use App\Http\Controllers\AssetAssignmentController;
 use App\Http\Controllers\AssetController;
-use App\Http\Controllers\AssetStorageController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeviceTypeController;
@@ -122,7 +120,6 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
 
     Route::middleware('permission:asset.detail')->group(function () {
         Route::get('assets/{asset}', [AssetController::class, 'show'])->name('assets.show')->whereNumber('asset');
-        Route::get('assets/{asset}/print', [AssetController::class, 'print'])->name('assets.print')->whereNumber('asset');
     });
 
     Route::middleware('permission:asset.mine')->group(function () {
@@ -141,13 +138,6 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
     Route::middleware('permission:asset.update')->group(function () {
         Route::get('assets/{asset}/edit', [AssetController::class, 'edit'])->name('assets.edit');
         Route::put('assets/{asset}', [AssetController::class, 'update'])->name('assets.update');
-
-        Route::post('assets/{asset}/assignments', [AssetAssignmentController::class, 'store'])->name('assets.assignments.store');
-        Route::post('assets/{asset}/assignments/{assignment}/release', [AssetAssignmentController::class, 'release'])->name('assets.assignments.release');
-
-        Route::post('assets/{asset}/storage', [AssetStorageController::class, 'store'])->name('assets.storage.store');
-        Route::put('assets/{asset}/storage/{storage}', [AssetStorageController::class, 'update'])->name('assets.storage.update');
-        Route::delete('assets/{asset}/storage/{storage}', [AssetStorageController::class, 'destroy'])->name('assets.storage.destroy');
     });
 
     Route::middleware('permission:asset.delete')->group(function () {

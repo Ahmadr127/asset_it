@@ -72,19 +72,9 @@ class Asset extends Model
         return $this->belongsTo(Location::class, 'current_location_id');
     }
 
-    public function assignments(): HasMany
-    {
-        return $this->hasMany(AssetAssignment::class);
-    }
-
     public function movements(): HasMany
     {
         return $this->hasMany(AssetMovement::class);
-    }
-
-    public function storageDevices(): HasMany
-    {
-        return $this->hasMany(StorageDevice::class);
     }
 
     public function valueSets(): HasMany
